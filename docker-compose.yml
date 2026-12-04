@@ -41,6 +41,18 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # React frontend built into static files, served by nginx; /v1/ is proxied to the app.
+  web:
+    build:
+      context: ./frontend
+    image: vector-search-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      app:
+        condition: service_healthy
+
   # One-off: `docker compose run --rm ingest --days 30`; the profile keeps it out of `up`.
   ingest:
     image: vector-search-app
