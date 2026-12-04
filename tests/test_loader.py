@@ -1,4 +1,4 @@
-"""apod_search.scripts.load_data — pure helpers only; no network (issue #12)."""
+"""loader.load_data — pure helpers only; no network (issue #12)."""
 
 from datetime import date
 
@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture
 def mod():
-    from apod_search.scripts import load_data
+    from loader import load_data
 
     return load_data
 

@@ -36,10 +36,10 @@ jobs:
         run: uv sync --group dev
 
       - name: Format check (ruff)
-        run: uv run ruff format --check apod_search tests
+        run: uv run ruff format --check apod_search loader tests
 
       - name: Lint (ruff)
-        run: uv run ruff check apod_search tests
+        run: uv run ruff check apod_search loader tests
 
       - name: Migrate (alembic upgrade head)
         run: uv run alembic -c apod_search/alembic.ini upgrade head

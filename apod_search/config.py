@@ -27,14 +27,6 @@ class Settings(BaseSettings):
     # Takes precedence over the POSTGRES_* parts when set.
     DATABASE_URL: str | None = None
 
-    NASA_API_KEY: str = "DEMO_KEY"
-    """DEMO_KEY is limited to 30 requests/hour and 50 requests/day per IP (https://api.nasa.gov)."""
-    NASA_APOD_URL: str = "https://api.nasa.gov/planetary/apod"
-
-    # Where apod_search.scripts.load_data sends POST /pictures. The default suits running the loader
-    # on the same host or inside the app container (docker compose exec app ...).
-    LOADER_API_URL: str = "http://127.0.0.1:8000"
-
     # If set, POST /pictures and DELETE /pictures/{picture_id} require the header
     # ``X-API-Key: <value>``.
     API_KEY: str | None = None
