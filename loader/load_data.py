@@ -11,11 +11,12 @@ Exit code is 1 when the fetch or any batch fails.
 
 import argparse
 import logging
+import re
 import sys
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime, timedelta
-from typing import NotRequired, TypedDict
+from typing import NotRequired, TextIO, TypedDict
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -24,6 +25,10 @@ from pydantic import TypeAdapter, ValidationError
 from loader.config import settings
 
 log = logging.getLogger("load_data")
+
+LOG_FORMAT = "%(levelname)s %(name)s: %(message)s"
+MASK = "***"
+_API_KEY_PARAM = re.compile(r"(api_key=)[^&\s'\"]+")
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
@@ -143,6 +148,18 @@ def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
     raise AssertionError("unreachable")
 
 
+def describe_apod_error(error: Exception) -> str:
+    """A log message for a failed APOD request that never contains the request URL.
+
+    The API key travels in the query string, and httpx puts the full URL into the message of
+    HTTPStatusError, so only the status code is reported for those.
+    """
+    if isinstance(error, httpx.HTTPStatusError):
+        response = error.response
+        return f"HTTP {response.status_code} {response.reason_phrase}"
+    return str(error)
+
+
 def post_batches(
     client: httpx.Client, api_url: str, items: list[PictureItem], size: int
 ) -> tuple[int, int]:
@@ -164,8 +181,36 @@ def post_batches(
     return upserted, failed
 
 
+class SecretMaskingFormatter(logging.Formatter):
+    """Replaces ``api_key=<value>`` and every given secret with ``***`` in the formatted line.
+
+    It masks the final text, so messages, arguments and tracebacks are all covered.
+    """
+
+    def __init__(self, fmt: str, secrets: Iterable[str | None]) -> None:
+        super().__init__(fmt)
+        self._secrets: list[str] = [s for s in secrets if s]
+
+    def format(self, record: logging.LogRecord) -> str:
+        text = _API_KEY_PARAM.sub(rf"\g<1>{MASK}", super().format(record))
+        for secret in self._secrets:
+            text = text.replace(secret, MASK)
+        return text
+
+
+def make_log_handler(stream: TextIO) -> logging.Handler:
+    """A handler that masks the NASA API key and the API's X-API-Key in everything it writes."""
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(
+        SecretMaskingFormatter(LOG_FORMAT, [settings.NASA_API_KEY, settings.API_KEY])
+    )
+    return handler
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=logging.INFO, handlers=[make_log_handler(sys.stderr)])
+    # httpx logs every request URL at INFO, and the APOD URL carries the API key.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     ns = parse_args(argv)
     start, end = resolve_range(ns)
     log.info("fetching APOD %s .. %s", start, end)
@@ -174,7 +219,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             raw = fetch_apod(client, start, end)
         except (httpx.HTTPError, ValidationError) as e:
-            log.error("APOD request failed: %s", e)
+            log.error("APOD request failed: %s", describe_apod_error(e))
             return 1
         images = keep_images(raw)
         upserted, failed = post_batches(client, ns.api_url, images, ns.batch_size)

@@ -1,5 +1,6 @@
-"""loader.load_data — pure helpers only; no network (issue #12)."""
+"""loader.load_data — no network: the HTTP tests use httpx.MockTransport (issue #12)."""
 
+import logging
 from datetime import date
 
 import pytest
@@ -56,3 +57,50 @@ def test_keep_images_filters_and_projects(mod) -> None:
 
 def test_batched(mod) -> None:
     assert list(mod.batched([1, 2, 3, 4, 5], 2)) == [[1, 2], [3, 4], [5]]
+
+
+def test_api_key_never_reaches_the_log(
+    mod, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failing APOD request logs its status, but neither the URL nor the API key."""
+    import httpx
+
+    secret = "secret-nasa-key-0123456789"
+    monkeypatch.setattr(mod.settings, "NASA_API_KEY", secret)
+    monkeypatch.setattr(mod.time, "sleep", lambda _seconds: None)
+    transport = httpx.MockTransport(lambda request: httpx.Response(503))
+    real_client = httpx.Client
+    monkeypatch.setattr(mod.httpx, "Client", lambda **kw: real_client(transport=transport, **kw))
+
+    with caplog.at_level(logging.DEBUG):
+        assert mod.main(["--days", "1"]) == 1
+
+    assert secret not in caplog.text
+    assert "APOD request failed: HTTP 503 Service Unavailable" in caplog.text
+
+
+def test_log_handler_masks_api_keys(mod, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+
+    monkeypatch.setattr(mod.settings, "NASA_API_KEY", "nasa-secret-0123456789")
+    monkeypatch.setattr(mod.settings, "API_KEY", "app-secret-9876543210")
+    stream = io.StringIO()
+    logger = logging.getLogger("test_log_handler_masks_api_keys")
+    logger.propagate = False
+    logger.addHandler(mod.make_log_handler(stream))
+    try:
+        logger.warning("GET https://api.nasa.gov/planetary/apod?api_key=%s&date=x", "other-key")
+        logger.warning("configured keys: %s %s", "nasa-secret-0123456789", "app-secret-9876543210")
+        try:
+            raise RuntimeError("failed with nasa-secret-0123456789")
+        except RuntimeError:
+            logger.exception("traceback")
+    finally:
+        logger.handlers.clear()
+
+    out = stream.getvalue()
+    assert "other-key" not in out
+    assert "nasa-secret-0123456789" not in out
+    assert "app-secret-9876543210" not in out
+    assert "api_key=***&date=x" in out
+    assert "configured keys: *** ***" in out
