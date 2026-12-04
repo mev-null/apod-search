@@ -1,13 +1,15 @@
 from typing import Annotated
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from apod_search import schemas
 from apod_search.database import UnitOfWorkDep
-from apod_search.domain.model import AstronomyPicture, PictureDraft, keep_latest_per_day
+from apod_search.domain.errors import PictureNotFoundError
+from apod_search.domain.model import PictureDraft
 from apod_search.embeddings import EmbedderDep
 from apod_search.security import require_api_key
+from apod_search.service_layer import services
 
 router = APIRouter(prefix="/pictures", tags=["pictures"])
 
@@ -26,33 +28,16 @@ async def upsert_pictures(
     同じ `published_on` の写真が既にあれば上書きする (`id` は維持)。
     全件を 1 つのトランザクションで登録する。
     """
-    drafts = keep_latest_per_day(
-        [
-            PictureDraft(
-                published_on=p.published_on,
-                title=p.title,
-                explanation=p.explanation,
-                image_url=p.image_url,
-            )
-            for p in pictures
-        ]
-    )
-    embeddings = await embedder.embed([d.explanation for d in drafts])
-    entities = [
-        AstronomyPicture(
-            id=uuid4(),
-            published_on=d.published_on,
-            title=d.title,
-            explanation=d.explanation,
-            image_url=d.image_url,
-            embedding=embedding,
+    drafts = [
+        PictureDraft(
+            published_on=p.published_on,
+            title=p.title,
+            explanation=p.explanation,
+            image_url=p.image_url,
         )
-        for d, embedding in zip(drafts, embeddings, strict=True)
+        for p in pictures
     ]
-    async with uow:
-        stored = await uow.pictures.upsert_many(entities)
-        await uow.commit()
-    return stored
+    return await services.ingest_pictures(drafts, uow, embedder)
 
 
 @router.get("", response_model=list[schemas.PictureRead])
@@ -62,17 +47,15 @@ async def list_pictures(
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """保存済みの写真を `published_on` の新しい順に返す。"""
-    async with uow:
-        return await uow.pictures.list_recent(limit=limit, offset=offset)
+    return await services.list_pictures(limit, offset, uow)
 
 
 @router.get("/{picture_id}", response_model=schemas.PictureRead)
 async def get_picture(picture_id: UUID, uow: UnitOfWorkDep):
-    async with uow:
-        picture = await uow.pictures.get(picture_id)
-    if picture is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="picture not found")
-    return picture
+    try:
+        return await services.get_picture(picture_id, uow)
+    except PictureNotFoundError as e:  # interim: an exception handler takes this over
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="picture not found") from e
 
 
 @router.delete(
@@ -81,9 +64,8 @@ async def get_picture(picture_id: UUID, uow: UnitOfWorkDep):
     dependencies=[Depends(require_api_key)],
 )
 async def delete_picture(picture_id: UUID, uow: UnitOfWorkDep) -> Response:
-    async with uow:
-        deleted = await uow.pictures.delete(picture_id)
-        await uow.commit()
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="picture not found")
+    try:
+        await services.delete_picture(picture_id, uow)
+    except PictureNotFoundError as e:  # interim: an exception handler takes this over
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="picture not found") from e
     return Response(status_code=status.HTTP_204_NO_CONTENT)

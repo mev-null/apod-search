@@ -126,7 +126,8 @@ Docker image.
 │   ├── database.py        FastAPI dependency: get_unit_of_work()
 │   ├── embeddings.py      FastAPI dependency: get_embedder()
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── service_layer/     ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
+│   ├── service_layer/     services.py (ingest/search/list/get/delete use cases),
+│   │                      ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
 │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
 │   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed)
 │   ├── schemas.py         request/response models (Pydantic v2)
