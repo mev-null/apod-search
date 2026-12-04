@@ -53,7 +53,7 @@ class SqlAlchemyPictureRepository:
     async def search(
         self, embedding: Sequence[float], limit: int, offset: int
     ) -> list[tuple[AstronomyPicture, float]]:
-        # cosine_distance (<=>) matches the vector_cosine_ops HNSW index.
+        # Exact: every row is compared, so every page is complete.
         distance = Record.embedding.cosine_distance(list(embedding))
         stmt = (
             select(Record, distance.label("distance"))

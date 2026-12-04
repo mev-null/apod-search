@@ -4,7 +4,7 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, Index, func
+from sqlalchemy import DateTime, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from apod_search.config import settings
@@ -18,17 +18,6 @@ class AstronomyPictureRecord(Base):
     """One row of ``astronomy_pictures``."""
 
     __tablename__ = "astronomy_pictures"
-    __table_args__ = (
-        # The operator class must match the query operator (cosine_distance, <=>),
-        # otherwise the index is never used.
-        Index(
-            "ix_astronomy_pictures_embedding_hnsw",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_with={"m": 16, "ef_construction": 64},
-            postgresql_ops={"embedding": "vector_cosine_ops"},
-        ),
-    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     title: Mapped[str]
