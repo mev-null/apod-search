@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { Item } from "./api/pictures";
 import { DetailPanel } from "./components/DetailPanel";
@@ -7,6 +7,7 @@ import { PictureGrid } from "./components/PictureGrid";
 import { SearchBox } from "./components/SearchBox";
 import { usePictures } from "./hooks/usePictures";
 import { useSearchQuery } from "./hooks/useSearchQuery";
+import { collapseInto, expandFrom } from "./viewTransition";
 
 const PAGE_SIZE = 24;
 const EXAMPLES = ["spiral galaxy", "aurora over a frozen lake", "comet tail", "Saturn's rings"];
@@ -15,7 +16,13 @@ export function App() {
   const [query, search] = useSearchQuery();
   const pictures = usePictures(query, PAGE_SIZE);
   const [selected, setSelected] = useState<Item | null>(null);
-  const close = useCallback(() => setSelected(null), []);
+  // The image the open picture was chosen from, which it grows from and shrinks back into.
+  const origin = useRef<HTMLElement | null>(null);
+  const open = useCallback((item: Item, from: HTMLElement | null) => {
+    origin.current = from;
+    expandFrom(from, () => setSelected(item));
+  }, []);
+  const close = useCallback(() => collapseInto(origin.current, () => setSelected(null)), []);
   const goTo = useCallback(
     (next: string) => {
       setSelected(null);
@@ -29,7 +36,7 @@ export function App() {
   const home = query === "";
 
   return (
-    <div className={selected ? "page with-detail" : "page"}>
+    <div className="page">
       {loading && <div className="progress" role="progressbar" aria-label="読み込み中" />}
 
       {home ? (
@@ -83,7 +90,7 @@ export function App() {
           </div>
         )}
 
-        {home && newest && <Featured item={newest} onSelect={setSelected} />}
+        {home && newest && <Featured item={newest} onSelect={open} />}
         {home && rest.length > 0 && (
           <h2 className="section-heading">過去の写真</h2>
         )}
@@ -92,7 +99,7 @@ export function App() {
         )}
         <PictureGrid
           items={home ? rest : items}
-          onSelect={setSelected}
+          onSelect={open}
           onEndReached={pictures.loadMore}
         />
       </main>

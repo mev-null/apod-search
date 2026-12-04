@@ -9,10 +9,18 @@ type Props = {
   onClose: () => void;
 };
 
-/** One picture in full: beside the grid on wide screens, over it on narrow ones. */
+/** One picture in full, over the whole page. */
 export function DetailPanel({ item, onClose }: Props) {
   const { picture, score } = item;
   const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
 
   useEffect(() => {
     closeButton.current?.focus();
@@ -24,14 +32,14 @@ export function DetailPanel({ item, onClose }: Props) {
   }, [onClose, picture.id]);
 
   return (
-    <aside className="detail" aria-labelledby="detail-title">
+    <div className="detail" role="dialog" aria-modal="true" aria-labelledby="detail-title">
       <div className="detail-bar">
         <button ref={closeButton} type="button" className="icon-button" aria-label="閉じる" onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
       <a className="detail-image" href={picture.imageUrl} target="_blank" rel="noopener noreferrer">
-        <img src={picture.imageUrl} alt={picture.title} />
+        <img src={picture.imageUrl} alt={picture.title} style={{ viewTransitionName: "picture" }} />
       </a>
       <div className="detail-body">
         <h2 id="detail-title">{picture.title}</h2>
@@ -47,6 +55,6 @@ export function DetailPanel({ item, onClose }: Props) {
           {picture.explanation}
         </p>
       </div>
-    </aside>
+    </div>
   );
 }
