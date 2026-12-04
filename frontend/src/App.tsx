@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { Item } from "./api/pictures";
 import { DetailPanel } from "./components/DetailPanel";
@@ -20,7 +20,8 @@ export function App() {
   const home = query === "";
   const pictures = usePictures(query, home ? 1 + HOME_PAST_PICTURES : PAGE_SIZE, PAGE_SIZE);
   const [selected, setSelected] = useState<Item | null>(null);
-  const [suggestions] = useState(() => pickSuggestions(SUGGESTION_COUNT));
+  // Drawn again each time the home page is shown.
+  const suggestions = useMemo(() => (home ? pickSuggestions(SUGGESTION_COUNT) : []), [home]);
   // The image the open picture was chosen from, which it grows from and shrinks back into.
   const origin = useRef<HTMLElement | null>(null);
   const open = useCallback((item: Item, from: HTMLElement | null) => {
