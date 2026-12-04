@@ -102,7 +102,11 @@ async def reembed() -> int:
     try:
         embedder = await asyncio.to_thread(get_embedder)
         log.info("re-embedding the stored pictures with %r", embedder.model_name)
-        count = await services.reembed_pictures(get_unit_of_work(), embedder)
+        count = await services.reembed_pictures(
+            get_unit_of_work(),
+            embedder,
+            on_progress=lambda done, total: log.info("re-embedded %d/%d", done, total),
+        )
     except (DependencyUnavailableError, EmbeddingMismatchError) as e:
         log.error("re-embedding failed: %s", e)
         return 1

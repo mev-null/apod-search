@@ -187,12 +187,17 @@ async def test_reembed_replaces_every_vector_and_records_the_metadata(
     for p in old:
         p.embedding = FakeEmbedder._one("made by another model")
     uow = FakeUnitOfWork(FakePictureRepository(old), EmbeddingMetadata("another-model", 384, 1))
-    assert await services.reembed_pictures(uow, FakeEmbedder()) == 3
+    progress: list[tuple[int, int]] = []
+    count = await services.reembed_pictures(
+        uow, FakeEmbedder(), on_progress=lambda done, total: progress.append((done, total))
+    )
+    assert count == 3
     assert uow.commits == 1
     assert uow.embedding_metadata.metadata == FAKE_METADATA
     for p in old:
         renewed = uow.pictures.rows[p.id]
         assert renewed.embedding == FakeEmbedder._one(p.searchable_text)
+    assert progress == [(2, 3), (3, 3)]
 
 
 async def test_import_reads_nothing_when_the_stored_vectors_were_made_another_way() -> None:

@@ -1,6 +1,6 @@
 """Use cases. They see the outside world only through the ports and own the transaction."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 from uuid import UUID, uuid4
@@ -64,15 +64,21 @@ async def check_embeddings(uow: UnitOfWork, embedder: Embedder) -> None:
         await _require_compatible(uow, embedder)
 
 
-async def reembed_pictures(uow: UnitOfWork, embedder: Embedder) -> int:
+async def reembed_pictures(
+    uow: UnitOfWork,
+    embedder: Embedder,
+    on_progress: Callable[[int, int], None] | None = None,
+) -> int:
     """Embed every stored picture again with ``embedder`` and record its metadata.
 
     One transaction: searches see the old vectors until all are replaced. Returns the number of
-    pictures re-embedded. Only the dimension must already match.
+    pictures re-embedded. Only the dimension must already match. After each batch,
+    ``on_progress`` receives the number of pictures done and the total.
     """
     count = 0
     async with uow:
         await _require_dimension(uow, embedder)
+        total = await uow.pictures.count()
         before = None
         while batch := await uow.pictures.list(REEMBED_BATCH_SIZE, before):
             embeddings = await embedder.embed_documents([p.searchable_text for p in batch])
@@ -81,6 +87,8 @@ async def reembed_pictures(uow: UnitOfWork, embedder: Embedder) -> int:
             )
             count += len(batch)
             before = batch[-1].published_on
+            if on_progress is not None:
+                on_progress(count, total)
         await uow.embedding_metadata.save(current_embedding_metadata(embedder))
         await uow.commit()
     return count
