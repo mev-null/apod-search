@@ -7,6 +7,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 
 from apod_search.service_layer.errors import EmbeddingUnavailableError
+from tests.e2e.conftest import Seed, picture
 
 
 def assert_problem(r: Response, status: int, code: str) -> dict[str, object]:
@@ -44,18 +45,18 @@ async def raw_client() -> AsyncIterator[AsyncClient]:
 
 
 async def test_validation_error_lists_field_violations(client: AsyncClient) -> None:
-    r = await client.post("/search", json={"query": "secret input", "limit": 0})
+    r = await client.get("/v1/pictures:search", params={"query": "secret input", "pageSize": -1})
     body = assert_problem(r, 422, "validation_error")
     errors = body["errors"]
     assert isinstance(errors, list) and errors
-    assert errors[0]["loc"] == ["body", "limit"]
+    assert errors[0]["loc"] == ["query", "pageSize"]
     assert "secret input" not in r.text
     assert set(errors[0]) == {"loc", "msg", "type"}, "the input is not echoed back"
 
 
 async def test_missing_picture(client: AsyncClient) -> None:
     picture_id = uuid4()
-    body = assert_problem(await client.get(f"/pictures/{picture_id}"), 404, "picture_not_found")
+    body = assert_problem(await client.get(f"/v1/pictures/{picture_id}"), 404, "picture_not_found")
     assert body["detail"] == f"picture {picture_id} does not exist"
 
 
@@ -64,7 +65,7 @@ async def test_unknown_path(client: AsyncClient) -> None:
 
 
 async def test_method_not_allowed(client: AsyncClient) -> None:
-    assert_problem(await client.put("/search"), 405, "method_not_allowed")
+    assert_problem(await client.put("/v1/pictures:search"), 405, "method_not_allowed")
 
 
 async def test_storage_unavailable(client: AsyncClient) -> None:
@@ -80,7 +81,7 @@ async def test_storage_unavailable(client: AsyncClient) -> None:
         async_sessionmaker(bind=engine)
     )
     try:
-        r = await client.get("/pictures")
+        r = await client.get("/v1/pictures")
     finally:
         await engine.dispose()
     assert_problem(r, 503, "storage_unavailable")
@@ -94,7 +95,7 @@ async def test_embedding_unavailable(client: AsyncClient) -> None:
     app.dependency_overrides[get_embedder] = lambda: FailingEmbedder(
         EmbeddingUnavailableError("embedding failed")
     )
-    r = await client.post("/search", json={"query": "galaxy"})
+    r = await client.get("/v1/pictures:search", params={"query": "galaxy"})
     assert_problem(r, 503, "embedding_unavailable")
     assert r.headers["retry-after"] == "5"
 
@@ -104,7 +105,7 @@ async def test_unexpected_error_reveals_nothing(raw_client: AsyncClient) -> None
     from apod_search.entrypoints.dependencies import get_embedder
 
     app.dependency_overrides[get_embedder] = lambda: FailingEmbedder(RuntimeError("secret"))
-    r = await raw_client.post("/search", json={"query": "galaxy"})
+    r = await raw_client.get("/v1/pictures:search", params={"query": "galaxy"})
     body = assert_problem(r, 500, "internal_error")
     assert "secret" not in r.text
     assert "detail" not in body
@@ -112,7 +113,23 @@ async def test_unexpected_error_reveals_nothing(raw_client: AsyncClient) -> None
 
 async def test_openapi_documents_problem_details(client: AsyncClient) -> None:
     spec = (await client.get("/openapi.json")).json()
-    responses = spec["paths"]["/pictures/{picture_id}"]["get"]["responses"]
+    responses = spec["paths"]["/v1/pictures/{picture_id}"]["get"]["responses"]
     assert {"404", "422", "503"} <= set(responses)
     schema = responses["404"]["content"]["application/problem+json"]["schema"]
     assert schema == {"$ref": "#/components/schemas/ProblemDetails"}
+
+
+@pytest.mark.parametrize("token", ["not-base64!", "e30", "eyJiZWZvcmUiOiJ4In0"])
+async def test_malformed_page_token(client: AsyncClient, token: str) -> None:
+    r = await client.get("/v1/pictures", params={"pageToken": token})
+    assert_problem(r, 400, "invalid_page_token")
+
+
+async def test_page_token_of_another_query(client: AsyncClient, seed: Seed) -> None:
+    await seed([picture(f"2025-03-0{d}", f"doc {d}") for d in (1, 2, 3)])
+    first = await client.get("/v1/pictures:search", params={"query": "a", "pageSize": 1})
+    token = first.json()["nextPageToken"]
+    r = await client.get(
+        "/v1/pictures:search", params={"query": "b", "pageSize": 1, "pageToken": token}
+    )
+    assert_problem(r, 400, "invalid_page_token")

@@ -1,6 +1,7 @@
 """PictureRepository on PostgreSQL + pgvector. Rows and entities are converted only here."""
 
 from collections.abc import Sequence
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -20,7 +21,7 @@ class SqlAlchemyPictureRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def upsert_many(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
         """One ``INSERT ... ON CONFLICT (published_on) DO UPDATE``; existing rows keep their id.
 
         ``published_on`` must be unique within ``pictures``: PostgreSQL cannot update the same
@@ -49,18 +50,25 @@ class SqlAlchemyPictureRepository:
             records = result.all()
         return [_to_entity(r) for r in records]
 
-    async def find_nearest(
-        self, embedding: Sequence[float], limit: int
+    async def search(
+        self, embedding: Sequence[float], limit: int, offset: int
     ) -> list[tuple[AstronomyPicture, float]]:
         # cosine_distance (<=>) matches the vector_cosine_ops HNSW index.
         distance = Record.embedding.cosine_distance(list(embedding))
-        stmt = select(Record, distance.label("distance")).order_by(distance).limit(limit)
+        stmt = (
+            select(Record, distance.label("distance"))
+            .order_by(distance)
+            .limit(limit)
+            .offset(offset)
+        )
         with storage_errors():
             rows = (await self._session.execute(stmt)).all()
         return [(_to_entity(record), float(d)) for record, d in rows]
 
-    async def list_recent(self, limit: int, offset: int) -> list[AstronomyPicture]:
-        stmt = select(Record).order_by(Record.published_on.desc()).limit(limit).offset(offset)
+    async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
+        stmt = select(Record).order_by(Record.published_on.desc()).limit(limit)
+        if before is not None:
+            stmt = stmt.where(Record.published_on < before)
         with storage_errors():
             records = (await self._session.scalars(stmt)).all()
         return [_to_entity(r) for r in records]

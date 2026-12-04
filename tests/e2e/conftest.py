@@ -36,14 +36,14 @@ Seed = Callable[[Sequence[PictureDraft]], Awaitable[list[AstronomyPicture]]]
 
 @pytest.fixture
 def seed(fake_embedder: FakeEmbedder) -> Seed:
-    """Stores pictures through the ingest use case, with the same fake embedder as ``client``."""
+    """Stores pictures through the upsert use case, with the same fake embedder as ``client``."""
     from apod_search.adapters.database import session_factory
     from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
     from apod_search.service_layer import services
 
     async def _seed(drafts: Sequence[PictureDraft]) -> list[AstronomyPicture]:
         uow = SqlAlchemyUnitOfWork(session_factory)
-        return await services.ingest_pictures(drafts, uow, fake_embedder)
+        return await services.upsert_pictures(drafts, uow, fake_embedder)
 
     return _seed
 
@@ -63,6 +63,6 @@ def as_json(picture: AstronomyPicture) -> dict[str, str]:
         "id": str(picture.id),
         "title": picture.title,
         "explanation": picture.explanation,
-        "image_url": picture.image_url,
-        "published_on": picture.published_on.isoformat(),
+        "imageUrl": picture.image_url,
+        "publishedOn": picture.published_on.isoformat(),
     }
