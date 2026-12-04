@@ -1,0 +1,117 @@
+"""Service layer with in-memory fakes: no database, no model."""
+
+from collections.abc import Sequence
+from datetime import date
+from uuid import uuid4
+
+import pytest
+
+from apod_search.domain.errors import PictureNotFoundError
+from apod_search.domain.model import AstronomyPicture, PictureDraft
+from apod_search.service_layer import services
+from apod_search.service_layer.errors import StorageUnavailableError
+from tests.conftest import FakeEmbedder
+from tests.unit.fakes import FakePictureRepository, FakeUnitOfWork
+
+
+class RecordingEmbedder(FakeEmbedder):
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls.append(list(texts))
+        return await super().embed(texts)
+
+
+def draft(day: int, title: str, explanation: str | None = None) -> PictureDraft:
+    return PictureDraft(
+        published_on=date(2025, 1, day),
+        title=title,
+        explanation=explanation or f"{title} explanation",
+        image_url=f"https://example.invalid/{day}.jpg",
+    )
+
+
+def stored(day: int, title: str) -> AstronomyPicture:
+    return AstronomyPicture(
+        id=uuid4(),
+        published_on=date(2025, 1, day),
+        title=title,
+        explanation=f"{title} explanation",
+        image_url=f"https://example.invalid/{day}.jpg",
+        embedding=FakeEmbedder._one(f"{title} explanation"),
+    )
+
+
+async def test_ingest_resolves_same_day_duplicates_and_commits() -> None:
+    uow, embedder = FakeUnitOfWork(), RecordingEmbedder()
+    result = await services.ingest_pictures(
+        [draft(1, "first"), draft(2, "other"), draft(1, "second")], uow, embedder
+    )
+    assert [p.title for p in result] == ["second", "other"]
+    assert embedder.calls == [["second explanation", "other explanation"]]
+    assert uow.commits == 1
+    assert {p.title for p in uow.pictures.rows.values()} == {"second", "other"}
+
+
+async def test_ingest_keeps_the_id_of_an_existing_day() -> None:
+    existing = stored(1, "old")
+    uow = FakeUnitOfWork(FakePictureRepository([existing]))
+    (updated,) = await services.ingest_pictures([draft(1, "new")], uow, FakeEmbedder())
+    assert updated.id == existing.id
+    assert uow.pictures.rows[existing.id].title == "new"
+
+
+async def test_ingest_of_nothing_neither_embeds_nor_opens_a_transaction() -> None:
+    uow, embedder = FakeUnitOfWork(), RecordingEmbedder()
+    assert await services.ingest_pictures([], uow, embedder) == []
+    assert embedder.calls == []
+    assert (uow.commits, uow.rollbacks) == (0, 0)
+
+
+async def test_ingest_failure_rolls_back_without_commit() -> None:
+    repository = FakePictureRepository(fail_with=StorageUnavailableError("down"))
+    uow = FakeUnitOfWork(repository)
+    with pytest.raises(StorageUnavailableError):
+        await services.ingest_pictures([draft(1, "x")], uow, FakeEmbedder())
+    assert uow.commits == 0
+    assert uow.rollbacks == 1
+
+
+async def test_search_returns_hits_with_score_highest_first() -> None:
+    uow = FakeUnitOfWork(FakePictureRepository([stored(1, "aurora"), stored(2, "comet")]))
+    hits = await services.search_pictures("aurora explanation", 2, uow, FakeEmbedder())
+    assert [h.picture.title for h in hits] == ["aurora", "comet"]
+    assert hits[0].score == pytest.approx(1.0)
+    assert hits[0].score > hits[1].score
+
+
+async def test_list_pictures_newest_first_with_paging() -> None:
+    uow = FakeUnitOfWork(FakePictureRepository([stored(d, f"day {d}") for d in (2, 3, 1)]))
+    page = await services.list_pictures(limit=2, offset=1, uow=uow)
+    assert [p.title for p in page] == ["day 2", "day 1"]
+
+
+async def test_get_picture_returns_it_or_raises_not_found() -> None:
+    picture = stored(1, "x")
+    uow = FakeUnitOfWork(FakePictureRepository([picture]))
+    assert await services.get_picture(picture.id, uow) == picture
+    missing = uuid4()
+    with pytest.raises(PictureNotFoundError) as excinfo:
+        await services.get_picture(missing, uow)
+    assert excinfo.value.picture_id == missing
+
+
+async def test_delete_picture_commits() -> None:
+    picture = stored(1, "x")
+    uow = FakeUnitOfWork(FakePictureRepository([picture]))
+    await services.delete_picture(picture.id, uow)
+    assert uow.commits == 1
+    assert uow.pictures.rows == {}
+
+
+async def test_delete_missing_picture_raises_not_found_without_commit() -> None:
+    uow = FakeUnitOfWork()
+    with pytest.raises(PictureNotFoundError):
+        await services.delete_picture(uuid4(), uow)
+    assert uow.commits == 0
