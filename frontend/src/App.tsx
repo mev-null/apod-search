@@ -9,7 +9,7 @@ import { usePictures } from "./hooks/usePictures";
 import { useSearchQuery } from "./hooks/useSearchQuery";
 import { collapseInto, expandFrom } from "./viewTransition";
 
-const PAGE_SIZE = 24;
+const PAGE_SIZE = 20;
 // Home: the newest picture, then this many past ones until more are asked for.
 const HOME_PAST_PICTURES = 5;
 const EXAMPLES = ["spiral galaxy", "aurora over a frozen lake", "comet tail", "Saturn's rings"];
@@ -99,12 +99,8 @@ export function App() {
         {!home && items.length > 0 && (
           <p className="result-summary">「{query}」の検索結果</p>
         )}
-        <PictureGrid
-          items={home ? rest : items}
-          onSelect={open}
-          onEndReached={home ? undefined : pictures.loadMore}
-        />
-        {home && pictures.nextPageToken && (
+        <PictureGrid items={home ? rest : items} onSelect={open} />
+        {pictures.nextPageToken && (
           <div className="more">
             <button type="button" className="button-outlined" disabled={loading} onClick={pictures.loadMore}>
               もっと見る
