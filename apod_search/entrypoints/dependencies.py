@@ -23,7 +23,9 @@ def get_unit_of_work() -> UnitOfWork:
 @lru_cache
 def get_embedder() -> Embedder:
     """One embedder per process, so writes and searches always use the same model."""
-    return FastEmbedEmbedder(settings.EMBEDDING_MODEL, settings.EMBEDDING_QUERY_PREFIX)
+    return FastEmbedEmbedder(
+        settings.EMBEDDING_MODEL, settings.EMBEDDING_QUERY_PREFIX, settings.EMBEDDING_CONCURRENCY
+    )
 
 
 def get_search_min_score() -> float:

@@ -1,4 +1,4 @@
-from pydantic import HttpUrl
+from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _SYNC_DRIVER = "postgresql+psycopg2"
@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # that retrieve longer passages.
     EMBEDDING_QUERY_PREFIX: str = "Represent this sentence for searching relevant passages: "
     EMBEDDING_DIM: int = 384
+    # How many embedding calls may run the model at once in one process.
+    EMBEDDING_CONCURRENCY: int = Field(default=2, ge=1)
     # Search results scoring this or less (cosine similarity) are left out.
     SEARCH_MIN_SCORE: float = 0.5
 

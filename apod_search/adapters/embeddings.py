@@ -19,9 +19,15 @@ def normalize(vec: list[float]) -> list[float]:
 
 
 class FastEmbedEmbedder:
-    """Constructing it loads the model, downloading it (~90 MB) on first use."""
+    """Constructing it loads the model, downloading it (~70 MB) on first use.
 
-    def __init__(self, model_name: str, query_prefix: str = "") -> None:
+    At most ``concurrency`` calls run the model at once; the others wait their turn. The model
+    already spreads one call over the CPU cores, so calls run side by side only compete for them.
+    """
+
+    def __init__(self, model_name: str, query_prefix: str = "", concurrency: int = 2) -> None:
+        if concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
         from fastembed import TextEmbedding  # deferred: importing onnxruntime is slow
 
         try:
@@ -30,6 +36,7 @@ class FastEmbedEmbedder:
             raise EmbeddingUnavailableError(f"cannot load embedding model {model_name!r}") from e
         self.model_name = model_name
         self._query_prefix = query_prefix
+        self._slots = asyncio.Semaphore(concurrency)
         self._dimension: int = self._model.embedding_size
 
     @property
@@ -47,7 +54,8 @@ class FastEmbedEmbedder:
     async def _embed(self, texts: list[str]) -> list[list[float]]:
         """Runs the CPU-bound model in a worker thread so the event loop stays free."""
         try:
-            return await asyncio.to_thread(self._embed_sync, texts)
+            async with self._slots:
+                return await asyncio.to_thread(self._embed_sync, texts)
         except Exception as e:
             raise EmbeddingUnavailableError("embedding failed") from e
 
