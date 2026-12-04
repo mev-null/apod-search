@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Path, Query
 
 from apod_search.entrypoints import page_tokens, schemas
-from apod_search.entrypoints.dependencies import EmbedderDep, UnitOfWorkDep
+from apod_search.entrypoints.dependencies import EmbedderDep, SearchMinScoreDep, UnitOfWorkDep
 from apod_search.entrypoints.errors import problem_responses
 from apod_search.entrypoints.page_tokens import ListPageToken, SearchPageToken
 from apod_search.service_layer import services
@@ -74,10 +74,14 @@ async def search_pictures(
     ],
     uow: UnitOfWorkDep,
     embedder: EmbedderDep,
+    min_score: SearchMinScoreDep,
     page_size: PageSize = 0,
     page_token: PageToken = "",
 ):
-    """`query` の文章に意味の近い APOD の写真を、類似度 (`score`) の高い順に返す。"""
+    """`query` の文章に意味の近い APOD の写真を、類似度 (`score`) の高い順に返す。
+
+    類似度が一定値以下の写真は返さない。
+    """
     size = _effective_page_size(page_size)
     digest = SearchPageToken.query_digest(query)
     offset = 0
@@ -86,7 +90,7 @@ async def search_pictures(
         if token.query != digest:
             raise page_tokens.InvalidPageTokenError("the page token belongs to another query")
         offset = token.offset
-    hits = await services.search_pictures(query, size + 1, offset, uow, embedder)
+    hits = await services.search_pictures(query, size + 1, offset, uow, embedder, min_score)
     next_page_token = ""
     if len(hits) > size:
         hits = hits[:size]

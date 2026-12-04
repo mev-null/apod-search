@@ -110,7 +110,7 @@
           "pictures"
         ],
         "summary": "Search Pictures",
-        "description": "`query` の文章に意味の近い APOD の写真を、類似度 (`score`) の高い順に返す。",
+        "description": "`query` の文章に意味の近い APOD の写真を、類似度 (`score`) の高い順に返す。\n\n類似度が一定値以下の写真は返さない。",
         "operationId": "search_pictures_v1_pictures_search_get",
         "parameters": [
           {

@@ -91,6 +91,14 @@ async def test_search_returns_hits_with_score_highest_first() -> None:
     assert [h.picture.title for h in rest] == ["comet"]
 
 
+async def test_search_leaves_out_hits_at_or_below_the_minimum_score() -> None:
+    uow = FakeUnitOfWork(FakePictureRepository([stored(1, "aurora"), stored(2, "comet")]))
+    hits = await services.search_pictures(
+        "aurora explanation", 2, 0, uow, FakeEmbedder(), min_score=0.5
+    )
+    assert [h.picture.title for h in hits] == ["aurora"]
+
+
 async def test_list_pictures_newest_first_with_paging() -> None:
     uow = FakeUnitOfWork(FakePictureRepository([stored(d, f"day {d}") for d in (2, 3, 1)]))
     page = await services.list_pictures(limit=2, before=date(2025, 1, 3), uow=uow)

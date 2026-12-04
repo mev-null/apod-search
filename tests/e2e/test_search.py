@@ -75,3 +75,15 @@ async def test_search_on_empty_table_returns_no_results(client: AsyncClient) -> 
     r = await client.get(SEARCH, params={"query": "spiral galaxy"})
     assert r.status_code == 200
     assert r.json() == {"results": [], "nextPageToken": ""}
+
+
+async def test_results_at_or_below_the_minimum_score_are_left_out(seeded: AsyncClient) -> None:
+    from apod_search.entrypoints.app import app
+    from apod_search.entrypoints.dependencies import get_search_min_score
+
+    app.dependency_overrides[get_search_min_score] = lambda: 0.5
+    r = await seeded.get(SEARCH, params={"query": DOCS[1].searchable_text, "pageSize": 1})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert [hit["picture"]["title"] for hit in body["results"]] == ["Aurora"]
+    assert body["nextPageToken"] == ""
