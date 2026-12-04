@@ -1,7 +1,4 @@
-"""Table definitions (SQLAlchemy 2.0 declarative mapping).
-
-These classes describe rows, not domain entities: nothing here imports ``apod_search.domain``.
-"""
+"""Table definitions (SQLAlchemy 2.0 declarative mapping)."""
 
 from datetime import date, datetime
 from uuid import UUID, uuid4

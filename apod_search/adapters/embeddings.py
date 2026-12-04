@@ -1,0 +1,46 @@
+"""Embedder on fastembed (ONNX runtime, CPU)."""
+
+import asyncio
+import math
+from collections.abc import Sequence
+
+from apod_search.service_layer.errors import EmbeddingUnavailableError
+
+
+def normalize(vec: list[float]) -> list[float]:
+    """L2-normalise ``vec``; cosine distance assumes unit vectors.
+
+    A zero vector is returned unchanged rather than divided by zero.
+    """
+    norm = math.sqrt(sum(x * x for x in vec))
+    if norm == 0.0:
+        return list(vec)
+    return [x / norm for x in vec]
+
+
+class FastEmbedEmbedder:
+    """Constructing it loads the model, downloading it (~90 MB) on first use."""
+
+    def __init__(self, model_name: str) -> None:
+        from fastembed import TextEmbedding  # deferred: importing onnxruntime is slow
+
+        try:
+            self._model = TextEmbedding(model_name=model_name)
+        except Exception as e:
+            raise EmbeddingUnavailableError(f"cannot load embedding model {model_name!r}") from e
+        self.model_name = model_name
+        self._dimension: int = self._model.embedding_size
+
+    @property
+    def dimension(self) -> int:
+        return self._dimension
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        """Runs the CPU-bound model in a worker thread so the event loop stays free."""
+        try:
+            return await asyncio.to_thread(self._embed_sync, list(texts))
+        except Exception as e:
+            raise EmbeddingUnavailableError("embedding failed") from e
+
+    def _embed_sync(self, texts: list[str]) -> list[list[float]]:
+        return [normalize(v.tolist()) for v in self._model.embed(texts)]

@@ -1,3 +1,5 @@
+"""HTTP request and response models (Pydantic). Converted to and from the domain by the routers."""
+
 import datetime as dt
 from uuid import UUID
 
@@ -23,7 +25,7 @@ class PictureCreate(BaseModel):
 class PictureRead(BaseModel):
     """A stored picture."""
 
-    # SQLAlchemy -> Pydantic
+    # domain entity (dataclass) -> Pydantic
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

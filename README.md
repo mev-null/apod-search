@@ -88,6 +88,11 @@ Write endpoints (`POST /pictures`, `DELETE /pictures/{picture_id}`) require the 
 is set in the environment; leave it empty for local use. Invalid input is a `422` with field
 errors, never a `500`.
 
+Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a
+stable `code` to branch on: `validation_error`, `unauthorized`, `picture_not_found`, `not_found`,
+`method_not_allowed`, `bad_request`, `storage_unavailable` / `embedding_unavailable` (`503` with
+`Retry-After`) and `internal_error`. `/docs` lists the errors of each route.
+
 ## Development
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, make. `make` alone lists
@@ -121,20 +126,21 @@ Docker image.
 ```
 .
 ├── apod_search/
-│   ├── main.py            FastAPI app, lifespan (model warm-up + dimension check), routers
+│   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
 │   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
-│   ├── database.py        async engine + session dependency (asyncpg)
-│   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── adapters/orm.py    SQLAlchemy table AstronomyPictureRecord (published_on unique, vector(384))
-│   ├── schemas.py         request/response models (Pydantic v2)
-│   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
-│   ├── routers/           search.py, pictures.py, health.py
+│   ├── service_layer/     services.py (ingest/search/list/get/delete use cases),
+│   │                      ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
+│   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
+│   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed)
+│   ├── entrypoints/       app.py (FastAPI app, lifespan: model warm-up + dimension check),
+│   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
+│   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health)
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
 ├── loader/                ingest CLI, a separate HTTP client of the API
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
 │   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
-├── tests/                 unit/ (no database); e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
+├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root

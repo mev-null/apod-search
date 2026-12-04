@@ -55,12 +55,13 @@ typeCheckingMode = "standard"
 root_package = "apod_search"
 include_external_packages = true
 
-# More layers are added as the migration introduces them (service_layer, entrypoints).
 [[tool.importlinter.contracts]]
 name = "Layers depend inwards only"
 type = "layers"
 layers = [
+    "apod_search.entrypoints",
     "apod_search.adapters",
+    "apod_search.service_layer",
     "apod_search.domain",
 ]
 
@@ -76,10 +77,20 @@ forbidden_modules = [
     "pgvector",
     "fastembed",
     "apod_search.config",
-    "apod_search.database",
-    "apod_search.embeddings",
-    "apod_search.crud",
-    "apod_search.schemas",
-    "apod_search.routers",
     "apod_search.main",
+]
+
+[[tool.importlinter.contracts]]
+name = "The service layer depends on no framework or infrastructure"
+type = "forbidden"
+source_modules = ["apod_search.service_layer"]
+forbidden_modules = [
+    "fastapi",
+    "pydantic",
+    "pydantic_settings",
+    "sqlalchemy",
+    "asyncpg",
+    "pgvector",
+    "fastembed",
+    "apod_search.config",
 ]

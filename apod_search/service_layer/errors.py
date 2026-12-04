@@ -1,0 +1,13 @@
+"""Failures of external dependencies."""
+
+
+class DependencyUnavailableError(Exception):
+    """Base class: an external dependency cannot serve the request."""
+
+
+class StorageUnavailableError(DependencyUnavailableError):
+    """The database is unreachable or rejected the connection."""
+
+
+class EmbeddingUnavailableError(DependencyUnavailableError):
+    """The embedding model cannot be loaded or failed to embed."""
