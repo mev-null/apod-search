@@ -15,7 +15,8 @@ def make_settings():
     return _make
 
 
-def test_defaults(make_settings) -> None:
+def test_defaults(make_settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("API_KEY")
     s = make_settings()
     assert s.EMBEDDING_DIM == 384
     assert s.EMBEDDING_MODEL == "sentence-transformers/all-MiniLM-L6-v2"

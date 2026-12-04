@@ -24,7 +24,7 @@ openapi_tags = [
     {"name": "search", "description": "意味の近い APOD の写真を検索する"},
     {
         "name": "pictures",
-        "description": "APOD の写真の登録・取得・削除 (登録と削除は API キーで保護できる)",
+        "description": "APOD の写真の登録・取得・削除 (登録と削除は管理者のみ。X-API-Key が必要)",
         "externalDocs": {
             "description": "APOD Archive",
             "url": "https://apod.nasa.gov/apod/archivepix.html",
@@ -36,6 +36,8 @@ openapi_tags = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if not settings.API_KEY:
+        raise RuntimeError("API_KEY must be set: it protects writes to /pictures")
     # Load the model once at startup (not at import time) and fail fast if its dimension does
     # not match the database column.
     embedder = await asyncio.to_thread(get_embedder)
@@ -55,7 +57,7 @@ app = FastAPI(
     openapi_tags=openapi_tags,
 )
 
-# Read-mostly demo API: any origin may call it; writes are guarded by X-API-Key instead.
+# Any origin may call the API; writes are guarded by X-API-Key instead.
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

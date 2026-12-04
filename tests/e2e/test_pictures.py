@@ -89,22 +89,29 @@ async def test_delete_by_id(client: AsyncClient) -> None:
     assert (await client.get(f"/pictures/{created['id']}")).status_code == 404
 
 
-async def test_write_endpoints_require_api_key_when_configured(
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong-key"}])
+async def test_writes_require_the_api_key_and_reads_stay_public(
+    client: AsyncClient, anonymous_client: AsyncClient, headers: dict[str, str]
+) -> None:
+    row_id = (await client.post("/pictures", json=[picture("2025-07-01", "x")])).json()[0]["id"]
+    new = [picture("2025-07-02", "y")]
+    assert (await anonymous_client.post("/pictures", json=new, headers=headers)).status_code == 401
+    r = await anonymous_client.delete(f"/pictures/{row_id}", headers=headers)
+    assert r.status_code == 401
+    assert (await anonymous_client.get("/pictures", headers=headers)).status_code == 200
+    assert (await anonymous_client.get(f"/pictures/{row_id}", headers=headers)).status_code == 200
+
+
+async def test_search_stays_public(anonymous_client: AsyncClient) -> None:
+    r = await anonymous_client.post("/search", json={"query": "galaxy", "limit": 1})
+    assert r.status_code == 200
+
+
+async def test_without_a_configured_key_every_request_is_rejected(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from apod_search.config import settings
 
-    monkeypatch.setattr(settings, "API_KEY", "s3cret")
-
-    assert (await client.post("/pictures", json=[picture("2025-07-01", "x")])).status_code == 401
-    ok = await client.post(
-        "/pictures", json=[picture("2025-07-01", "x")], headers={"X-API-Key": "s3cret"}
-    )
-    assert ok.status_code == 201
-    row_id = ok.json()[0]["id"]
-    assert (await client.delete(f"/pictures/{row_id}")).status_code == 401
-    assert (
-        await client.delete(f"/pictures/{row_id}", headers={"X-API-Key": "s3cret"})
-    ).status_code == 204
-    # reads stay open
-    assert (await client.get("/pictures")).status_code == 200
+    monkeypatch.setattr(settings, "API_KEY", None)
+    r = await client.post("/pictures", json=[picture("2025-07-03", "z")])
+    assert r.status_code == 401

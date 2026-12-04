@@ -59,7 +59,9 @@ flowchart LR
 Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
-cp .env.example .env                 # defaults work out of the box
+cp .env.example .env                 # defaults work out of the box, except:
+# administrators' key for writes (required); fills only an empty API_KEY=, so re-running is a no-op
+sed -i.bak "s/^API_KEY=\$/API_KEY=$(openssl rand -hex 32)/" .env && rm .env.bak
 docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
@@ -87,9 +89,10 @@ which replaced `api.nasa.gov/planetary/apod` in 2026 and needs no API key.
 | `GET` | `/pictures/{picture_id}` | – | one row or `404` |
 | `DELETE` | `/pictures/{picture_id}` | – | `204` or `404` |
 
-Write endpoints (`POST /pictures`, `DELETE /pictures/{picture_id}`) require the header `X-API-Key` when `API_KEY`
-is set in the environment; leave it empty for local use. Invalid input is a `422` with field
-errors, never a `500`.
+Writes (`POST /pictures`, `DELETE /pictures/{picture_id}`) are for administrators: they require
+the header `X-API-Key` matching `API_KEY`, otherwise `401`. The app refuses to start without
+`API_KEY`. In Swagger UI use **Authorize**. Reads, `/search` and `/health` are public. Invalid input is a `422` with field errors,
+never a `500`.
 
 Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a
 stable `code` to branch on: `validation_error`, `unauthorized`, `picture_not_found`, `not_found`,
