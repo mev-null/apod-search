@@ -58,6 +58,11 @@ def test_explanation_text_closes_the_spaces_left_by_links() -> None:
     )
 
 
+def test_explanation_text_removes_a_repeated_label() -> None:
+    html = "<strong>Explanation:</strong> Explanation : What is Treble Clef?"
+    assert explanation_text(html) == "What is Treble Clef?"
+
+
 def test_to_drafts_keeps_complete_images_with_the_hdurl() -> None:
     raw = [
         entry(1, explanation=EXPLANATION_HTML),

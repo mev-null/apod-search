@@ -27,7 +27,7 @@ PER_PAGE = 25  # the API's maximum
 # The notes APOD appends after the explanation (lectures, "Explore the Universe", ...) start
 # after a blank line.
 _APPENDED_NOTES = re.compile(r"<br\s*/?>\s*<br\s*/?>", re.IGNORECASE)
-_EXPLANATION_LABEL = re.compile(r"^\s*Explanation\s*:\s*")
+_EXPLANATION_LABEL = re.compile(r"^(?:\s*Explanation\s*:\s*)+")
 # The source puts a space after every link, so removing the tags leaves spaces before
 # punctuation and possessives ("Cepheus .", "NASA 's") and inside brackets ("( M31 )").
 _SPACE_BEFORE = re.compile(r"\s+(?=[.,;:?!)\]”]|['’]s\b)")
