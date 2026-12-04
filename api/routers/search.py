@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
-from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import schemas, crud
@@ -10,7 +9,7 @@ from api.embeddings import Embedder, get_embedder
 router = APIRouter()
 
 
-@router.post("/search", response_model=List[schemas.SearchResultItem])
+@router.post("/search", response_model=list[schemas.SearchResultItem])
 async def search(
     request_body: schemas.SearchQuery,
     db: AsyncSession = Depends(get_async_db),
@@ -24,7 +23,7 @@ async def search(
       -db (AsyncSession): データベースへの非同期セッション。
 
     Returns:
-      List[schemas.SearchResultItem]: 検索結果のリスト。各項目は`title`,`date`, `url`を含むJSONオブジェクトに整形
+      list[schemas.SearchResultItem]: 検索結果のリスト。各項目は`title`,`date`, `url`を含むJSONオブジェクトに整形
 
     """
     (query_embedding,) = await run_in_threadpool(embedder.embed, [request_body.query])

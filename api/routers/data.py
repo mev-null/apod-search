@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
-from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import schemas, crud
@@ -11,9 +10,9 @@ from api.embeddings import Embedder, get_embedder
 router = APIRouter()
 
 
-@router.post("/data", response_model=List[schemas.SearchResultItem], tags=["Data Management"])
+@router.post("/data", response_model=list[schemas.SearchResultItem], tags=["Data Management"])
 async def load_data(
-    items: List[NasaApodInput],
+    items: list[NasaApodInput],
     db: AsyncSession = Depends(get_async_db),
     embedder: Embedder = Depends(get_embedder),
 ):
@@ -21,11 +20,11 @@ async def load_data(
     APODデータのリストを受け取り、ベクトル埋め込みを生成してデータベースに保存
 
     Args:
-      items (List[NasaApodInput]): それぞれが`title`, `explanation`, `url`, `date`を持つオブジェクトのリスト。
+      items (list[NasaApodInput]): それぞれが`title`, `explanation`, `url`, `date`を持つオブジェクトのリスト。
       db (AsyncSession): データベースへの非同期セッション。
 
     Returns:
-      List[models.Apod]: データベースへの保存に成功した項目のリスト。各項目はSQLAlchemyのモデルオブジェクト
+      list[models.Apod]: データベースへの保存に成功した項目のリスト。各項目はSQLAlchemyのモデルオブジェクト
     """
     # 1. explanationテキストをまとめてベクトル化 (CPU処理のためスレッドプールで実行)
     embeddings = await run_in_threadpool(embedder.embed, [item.explanation for item in items])
