@@ -33,7 +33,7 @@ curl -s localhost:8000/search \
 ```mermaid
 flowchart LR
     subgraph ingest["Ingest (loader/load_data.py)"]
-        NASA["NASA APOD API<br/>start_date … end_date"] -->|images only| POST["POST /pictures"]
+        NASA["NASA APOD Basic JSON API<br/>date_from … date_to, 25 per page"] -->|images only| POST["POST /pictures"]
     end
     subgraph api["FastAPI (apod_search/)"]
         POST --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
@@ -44,8 +44,8 @@ flowchart LR
     end
 ```
 
-1. **Ingest** — one request to the APOD API for a date range, keep `media_type == "image"`, embed
-   each `explanation`, and upsert on `published_on` (APOD publishes one picture per day, so the
+1. **Ingest** — page through the APOD Basic JSON API for a date range, keep `media_type == "image"`,
+   turn each HTML `explanation` into plain text, embed it, and upsert on `published_on` (APOD publishes one picture per day, so the
    publication date is the natural key; re-running the loader never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
@@ -62,7 +62,7 @@ cp .env.example .env                 # defaults work out of the box
 docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
-# Load the last 30 days of pictures (DEMO_KEY is fine for this — it is one request)
+# Load the last 30 days of pictures (no NASA API key needed)
 docker compose exec app python -m loader.load_data --days 30
 
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
@@ -70,8 +70,10 @@ open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 
 The same with the Makefile: `make up`, then `make load` (`make load DAYS=7` for another range).
 
-A free [NASA API key](https://api.nasa.gov/) lifts the `DEMO_KEY` limit (30 req/h) if you want
-to backfill years of pictures: set `NASA_API_KEY` in `.env` and pass `--start 2015-01-01`.
+To backfill years of pictures pass `--start 2015-01-01 --end 2015-12-31`. The loader reads
+NASA's APOD Basic JSON API (`science.nasa.gov/wp-json/wp/v2/apod-basic`, documented in the
+[APOD Feed And API User Guide](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)),
+which replaced `api.nasa.gov/planetary/apod` in 2026 and needs no API key.
 
 ## API
 
@@ -138,8 +140,8 @@ Docker image.
 │   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health)
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
 ├── loader/                ingest CLI, a separate HTTP client of the API
-│   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
-│   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
+│   ├── load_data.py       APOD → POST /pictures, paged range query, HTML → text, retries
+│   └── config.py          NASA_APOD_URL, LOADER_API_URL, API_KEY
 ├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload

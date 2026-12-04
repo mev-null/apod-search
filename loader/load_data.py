@@ -1,7 +1,7 @@
 """Load NASA APOD entries into the API.
 
-Fetches a date range from the APOD API in one request, keeps the images and POSTs them to
-``/pictures`` in batches (upsert on ``published_on``, so re-running is safe)::
+Fetches a date range from the APOD Basic JSON API page by page, keeps the images and POSTs them
+to ``/pictures`` in batches (upsert on ``published_on``, so re-running is safe)::
 
     python -m loader.load_data --days 30
     python -m loader.load_data --start 2025-01-01 --end 2025-01-31
@@ -16,6 +16,7 @@ import sys
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime, timedelta
+from html.parser import HTMLParser
 from typing import NotRequired, TextIO, TypedDict
 from zoneinfo import ZoneInfo
 
@@ -32,19 +33,25 @@ _API_KEY_PARAM = re.compile(r"(api_key=)[^&\s'\"]+")
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
+PER_PAGE = 25  # the API's maximum
+
+# The notes APOD appends after the explanation (lectures, "Explore the Universe", ...) start
+# after a blank line.
+_APPENDED_NOTES = re.compile(r"<br\s*/?>\s*<br\s*/?>", re.IGNORECASE)
+_EXPLANATION_LABEL = re.compile(r"^\s*Explanation:\s*")
 
 
 class ApodEntry(TypedDict):
-    """One element of the APOD API response (only the fields this script reads).
+    """One element of the APOD Basic JSON response (only the fields this script reads).
 
-    ``explanation`` and ``url`` are occasionally missing, e.g. for some videos.
+    ``explanation`` is HTML. ``hdurl`` is the image; ``url`` is the article page, not the image.
     """
 
     date: str
     title: str
     media_type: str
-    explanation: NotRequired[str]
-    url: NotRequired[str]
+    explanation: NotRequired[str | None]
+    hdurl: NotRequired[str | None]
 
 
 class PictureItem(TypedDict):
@@ -92,7 +99,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def apod_today() -> date:
-    """APOD publishes on US Eastern time; a later local date is rejected as "in the future"."""
+    """Today in US Eastern time, the time zone APOD publishes in."""
     return datetime.now(ZoneInfo("America/New_York")).date()
 
 
@@ -103,23 +110,47 @@ def resolve_range(ns: argparse.Namespace) -> tuple[date, date]:
     return end - timedelta(days=ns.days - 1), end
 
 
-def build_request_params(start: date, end: date, api_key: str) -> dict[str, str]:
-    """Query parameters for one APOD range request."""
-    return {"api_key": api_key, "start_date": start.isoformat(), "end_date": end.isoformat()}
+def build_request_params(start: date, end: date, page: int) -> dict[str, str]:
+    """Query parameters for one page of an APOD range; dates use the legacy ``YYMMDD`` code."""
+    return {
+        "date_from": start.strftime("%y%m%d"),
+        "date_to": end.strftime("%y%m%d"),
+        "per_page": str(PER_PAGE),
+        "page": str(page),
+    }
+
+
+class _TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        self.parts.append(data)
+
+
+def explanation_text(html: str) -> str:
+    """The explanation as plain text: no tags or entities, no leading label, no appended notes."""
+    extractor = _TextExtractor()
+    extractor.feed(_APPENDED_NOTES.split(html, maxsplit=1)[0])
+    extractor.close()
+    text = " ".join("".join(extractor.parts).split())
+    return _EXPLANATION_LABEL.sub("", text)
 
 
 def keep_images(raw: Iterable[ApodEntry]) -> list[PictureItem]:
     """Keep complete image entries, mapped to the fields POST /pictures accepts."""
     kept: list[PictureItem] = []
     for entry in raw:
-        explanation, url = entry.get("explanation"), entry.get("url")
-        if entry["media_type"] == "image" and entry["title"] and explanation and url:
+        explanation = explanation_text(entry.get("explanation") or "")
+        image_url = entry.get("hdurl")
+        if entry["media_type"] == "image" and entry["title"] and explanation and image_url:
             kept.append(
                 {
                     "published_on": entry["date"],
                     "title": entry["title"],
                     "explanation": explanation,
-                    "image_url": url,
+                    "image_url": image_url,
                 }
             )
     return kept
@@ -131,16 +162,27 @@ def batched[T](items: Sequence[T], size: int) -> Iterator[list[T]]:
 
 
 def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
-    """One range request, retried with exponential backoff on 429 and 5xx.
+    """Every entry in the range, following the pages announced in ``X-WP-TotalPages``.
 
-    Raises ``pydantic.ValidationError`` when the response is not a list of APOD entries.
+    Raises ``pydantic.ValidationError`` when a page is not a list of APOD entries.
     """
-    params = build_request_params(start, end, settings.NASA_API_KEY)
+    entries: list[ApodEntry] = []
+    page, total_pages = 1, 1
+    while page <= total_pages:
+        response = _get_with_retry(client, build_request_params(start, end, page))
+        entries.extend(_apod_response.validate_json(response.content))
+        total_pages = int(response.headers.get("X-WP-TotalPages", "1"))
+        page += 1
+    return entries
+
+
+def _get_with_retry(client: httpx.Client, params: dict[str, str]) -> httpx.Response:
+    """One page request, retried with exponential backoff on 429 and 5xx."""
     for attempt in range(1, MAX_ATTEMPTS + 1):
         response = client.get(settings.NASA_APOD_URL, params=params)
         if response.status_code not in RETRY_STATUSES or attempt == MAX_ATTEMPTS:
             response.raise_for_status()
-            return _apod_response.validate_json(response.content)
+            return response
         retry_after = response.headers.get("Retry-After", "")
         wait = int(retry_after) if retry_after.isdigit() else 2**attempt
         log.warning("APOD returned %s; retrying in %ss", response.status_code, wait)
@@ -149,11 +191,7 @@ def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
 
 
 def describe_apod_error(error: Exception) -> str:
-    """A log message for a failed APOD request that never contains the request URL.
-
-    The API key travels in the query string, and httpx puts the full URL into the message of
-    HTTPStatusError, so only the status code is reported for those.
-    """
+    """A short log message for a failed APOD request: the status alone for HTTP errors."""
     if isinstance(error, httpx.HTTPStatusError):
         response = error.response
         return f"HTTP {response.status_code} {response.reason_phrase}"
@@ -199,17 +237,15 @@ class SecretMaskingFormatter(logging.Formatter):
 
 
 def make_log_handler(stream: TextIO) -> logging.Handler:
-    """A handler that masks the NASA API key and the API's X-API-Key in everything it writes."""
+    """A handler that masks the API's X-API-Key in everything it writes."""
     handler = logging.StreamHandler(stream)
-    handler.setFormatter(
-        SecretMaskingFormatter(LOG_FORMAT, [settings.NASA_API_KEY, settings.API_KEY])
-    )
+    handler.setFormatter(SecretMaskingFormatter(LOG_FORMAT, [settings.API_KEY]))
     return handler
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, handlers=[make_log_handler(sys.stderr)])
-    # httpx logs every request URL at INFO, and the APOD URL carries the API key.
+    # httpx logs every request at INFO; the loader reports its own progress.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     ns = parse_args(argv)
     start, end = resolve_range(ns)
