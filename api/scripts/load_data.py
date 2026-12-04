@@ -25,7 +25,6 @@ from api.settings import settings
 
 log = logging.getLogger("load_data")
 
-NASA_APOD_URL = "https://api.nasa.gov/planetary/apod"
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
 
@@ -64,7 +63,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--start", type=date.fromisoformat, help="first date, YYYY-MM-DD")
     parser.add_argument("--end", type=date.fromisoformat, help="last date, YYYY-MM-DD")
-    parser.add_argument("--api-url", default="http://127.0.0.1:8000", help="base URL of the API")
+    parser.add_argument(
+        "--api-url",
+        default=settings.LOADER_API_URL,
+        help="base URL of the API (default: LOADER_API_URL, %(default)s)",
+    )
     parser.add_argument("--batch-size", type=int, default=50, help="items per POST /data")
     ns = parser.parse_args(argv)
 
@@ -129,7 +132,7 @@ def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
     """
     params = build_request_params(start, end, settings.NASA_API_KEY)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        response = client.get(NASA_APOD_URL, params=params)
+        response = client.get(settings.NASA_APOD_URL, params=params)
         if response.status_code not in RETRY_STATUSES or attempt == MAX_ATTEMPTS:
             response.raise_for_status()
             return _apod_response.validate_json(response.content)
