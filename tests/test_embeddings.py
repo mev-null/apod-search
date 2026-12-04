@@ -34,11 +34,11 @@ async def test_fake_embedder_is_deterministic_and_normalised() -> None:
 
 @pytest.mark.slow
 async def test_real_model_matches_configured_dimension() -> None:
-    """Downloads ~90 MB on first run. Guards against changing the model without a migration."""
+    """Downloads ~70 MB on first run. Guards against changing the model without a migration."""
     from apod_search.adapters.embeddings import FastEmbedEmbedder
     from apod_search.config import settings
 
-    e = FastEmbedEmbedder(settings.EMBEDDING_MODEL)
+    e = FastEmbedEmbedder(settings.EMBEDDING_MODEL, settings.EMBEDDING_QUERY_PREFIX)
     (doc,) = await e.embed_documents(["Saturn's Rings\n\nSaturn's rings photographed in infrared"])
     query = await e.embed_query("rings of Saturn")
     assert e.dimension == settings.EMBEDDING_DIM == len(doc) == len(query) == 384
