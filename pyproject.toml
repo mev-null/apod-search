@@ -45,7 +45,7 @@ asyncio_mode = "auto"
 markers = ["slow: downloads the real embedding model (~90 MB)"]
 
 [tool.pyright]
-include = ["apod_search", "loader", "tests"]
+include = ["apod_search", "tests"]
 pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"

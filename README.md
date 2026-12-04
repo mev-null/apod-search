@@ -32,11 +32,12 @@ curl -s localhost:8000/search \
 
 ```mermaid
 flowchart LR
-    subgraph ingest["Ingest (loader/load_data.py)"]
-        NASA["NASA APOD Basic JSON API<br/>date_from … date_to, 25 per page"] -->|images only| POST["POST /pictures"]
+    subgraph ingest["Ingest (python -m apod_search.entrypoints.cli)"]
+        NASA["NASA APOD Basic JSON API<br/>date_from … date_to, 25 per page"] -->|images only| IMP["import_pictures"]
     end
     subgraph api["FastAPI (apod_search/)"]
-        POST --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
+        POST["POST /pictures"] --> EMB
+        IMP --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
         Q["POST /search {query, limit}"] --> EMB
         EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
         EMB -->|"ORDER BY embedding <=> q LIMIT n"| PG
@@ -44,9 +45,9 @@ flowchart LR
     end
 ```
 
-1. **Ingest** — page through the APOD Basic JSON API for a date range, keep `media_type == "image"`,
-   turn each HTML `explanation` into plain text, embed it, and upsert on `published_on` (APOD publishes one picture per day, so the
-   publication date is the natural key; re-running the loader never duplicates).
+1. **Ingest** — the ingest command pages through the APOD Basic JSON API for a date range, keeps
+   `media_type == "image"`, turns each HTML `explanation` into plain text, embeds it, and upserts on `published_on` (APOD publishes one picture per day, so the
+   publication date is the natural key; re-running the ingest never duplicates). `POST /pictures` takes the same path for single pictures.
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
@@ -62,15 +63,15 @@ cp .env.example .env                 # defaults work out of the box
 docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
-# Load the last 30 days of pictures (no NASA API key needed)
-docker compose exec app python -m loader.load_data --days 30
+# Ingest the last 30 days of pictures in a one-off container (no NASA API key needed)
+docker compose run --rm ingest --days 30
 
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 ```
 
 The same with the Makefile: `make up`, then `make load` (`make load DAYS=7` for another range).
 
-To backfill years of pictures pass `--start 2015-01-01 --end 2015-12-31`. The loader reads
+To backfill years of pictures pass `--start 2015-01-01 --end 2015-12-31`. The ingest reads
 NASA's APOD Basic JSON API (`science.nasa.gov/wp-json/wp/v2/apod-basic`, documented in the
 [APOD Feed And API User Guide](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)),
 which replaced `api.nasa.gov/planetary/apod` in 2026 and needs no API key.
@@ -129,21 +130,21 @@ Docker image.
 .
 ├── apod_search/
 │   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
-│   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
+│   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*, NASA_APOD_URL
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── service_layer/     services.py (ingest/search/list/get/delete use cases),
-│   │                      ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
+│   ├── service_layer/     services.py (ingest/import/search/list/get/delete use cases), ports.py
+│   │                      (PictureRepository, UnitOfWork, Embedder, PictureSource as Protocols), errors.py
 │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
-│   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed)
+│   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed),
+│   │                      apod_client.py (NASA APOD: paged range query, HTML → text, retries)
 │   ├── entrypoints/       app.py (FastAPI app, lifespan: model warm-up + dimension check),
 │   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
-│   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health)
+│   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health),
+│   │                      cli.py (ingest command)
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
-├── loader/                ingest CLI, a separate HTTP client of the API
-│   ├── load_data.py       APOD → POST /pictures, paged range query, HTML → text, retries
-│   └── config.py          NASA_APOD_URL, LOADER_API_URL, API_KEY
 ├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
-├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app
+├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app,
+│                          ingest (one-off, `tools` profile)
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root
 ├── entrypoint.sh          uvicorn (migrations are not run here)

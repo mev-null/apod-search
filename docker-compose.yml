@@ -41,5 +41,17 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # One-off: `docker compose run --rm ingest --days 30`; the profile keeps it out of `up`.
+  ingest:
+    image: vector-search-app
+    profiles: ["tools"]
+    env_file: .env
+    entrypoint: ["python", "-m", "apod_search.entrypoints.cli"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   postgres-data:
