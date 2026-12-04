@@ -12,7 +12,13 @@ async def create_item(db: AsyncSession, item: schemas.DataSave) -> models.Apod:
     save to database
     """
     # schemasのデータをmodelのインスタンスに
-    db_item = models.Apod(title=item.title, url=item.url, date=item.date, embedding=item.embedding)
+    db_item = models.Apod(
+        title=item.title,
+        explanation=item.explanation,
+        url=item.url,
+        date=item.date,
+        embedding=item.embedding,
+    )
     db.add(db_item)
     await db.commit()
     await db.refresh(db_item)
@@ -25,11 +31,11 @@ async def search_vector(
     """
     search items based on "cosine similarity"
     """
-    # pgvectorのコサイン類似度演算子 `<=>` を使用
+    # pgvectorのコサイン距離演算子 `<=>` を使用 (HNSW索引の vector_cosine_ops と一致させる)
     # ORDER BYで昇順に並べ替える
     stmt = (
         select(models.Apod)
-        .order_by(models.Apod.embedding.l2_distance(query_embedding))
+        .order_by(models.Apod.embedding.cosine_distance(query_embedding))
         .limit(limit)
     )
 

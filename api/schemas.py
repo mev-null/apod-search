@@ -1,5 +1,6 @@
-from pydantic import BaseModel
-from typing import Optional, List, Any
+import datetime as dt
+
+from pydantic import BaseModel, ConfigDict
 
 
 class SearchQuery(BaseModel):
@@ -12,13 +13,12 @@ class SearchQuery(BaseModel):
 class SearchResultItem(BaseModel):
     """Response"""
 
-    title: str
-    date: str
-    url: str
-    """SQLAlchemy -> Pydantic"""
+    # SQLAlchemy -> Pydantic
+    model_config = ConfigDict(from_attributes=True)
 
-    class Config:
-        orm_mode = True
+    title: str
+    date: dt.date
+    url: str
 
 
 class ItemToDelete(BaseModel):
@@ -33,6 +33,7 @@ class DataSave(BaseModel):
     """データベースに保存するためのスキーマ"""
 
     title: str
+    explanation: str
     url: str
-    date: str
-    embedding: List[float]
+    date: dt.date
+    embedding: list[float]

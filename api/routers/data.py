@@ -33,7 +33,11 @@ async def load_data(
     for item, embedding in zip(items, embeddings, strict=True):
         # 2. 保存用のPydanticスキーマインスタンスを作成
         item_to_save = schemas.DataSave(
-            title=item.title, url=item.url, date=item.date, embedding=embedding
+            title=item.title,
+            explanation=item.explanation,
+            url=item.url,
+            date=item.date,
+            embedding=embedding,
         )
 
         # 3. CRUD関数を呼び出してデータベースに保存
