@@ -5,7 +5,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import declarative_base
 
-from api.settings import settings
+from apod_search.config import settings
 
 # echo is off unless DEBUG: otherwise every embedding vector is written to the log.
 engine = create_async_engine(settings.async_database_url, echo=settings.DEBUG, pool_pre_ping=True)

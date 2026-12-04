@@ -4,5 +4,5 @@ services:
   app:
     # live source + auto-reload; arguments are appended to uvicorn by entrypoint.sh
     volumes:
-      - ./api:/app/api
+      - ./apod_search:/app/apod_search
     command: ["--reload"]

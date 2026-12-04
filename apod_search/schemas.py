@@ -4,24 +4,24 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class SearchQuery(BaseModel):
+class SearchRequest(BaseModel):
     """Request body of POST /search."""
 
     query: str = Field(min_length=1)
     limit: int = Field(default=10, ge=1, le=100)
 
 
-class ApodIn(BaseModel):
-    """One item of the POST /data request body; every field is required."""
+class PictureCreate(BaseModel):
+    """One item of the POST /pictures request body; every field is required."""
 
     title: str = Field(min_length=1)
     explanation: str = Field(min_length=1)
-    url: str = Field(min_length=1)
-    date: dt.date
+    image_url: str = Field(min_length=1)
+    published_on: dt.date
 
 
-class ApodOut(BaseModel):
-    """A stored APOD entry."""
+class PictureRead(BaseModel):
+    """A stored picture."""
 
     # SQLAlchemy -> Pydantic
     model_config = ConfigDict(from_attributes=True)
@@ -29,11 +29,11 @@ class ApodOut(BaseModel):
     id: UUID
     title: str
     explanation: str
-    url: str
-    date: dt.date
+    image_url: str
+    published_on: dt.date
 
 
-class SearchResultItem(ApodOut):
+class SearchHitRead(PictureRead):
     """A search hit; ``score`` is the cosine similarity (1 - cosine distance)."""
 
     score: float

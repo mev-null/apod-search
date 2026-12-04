@@ -5,25 +5,25 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api import schemas
-from api.models import Apod
+from apod_search import schemas
+from apod_search.models import AstronomyPicture
 
 
 async def upsert_items(
-    db: AsyncSession, items: Sequence[schemas.ApodIn], embeddings: Sequence[list[float]]
-) -> list[Apod]:
-    """Insert or update ``items`` keyed on ``date`` in one statement and one transaction.
+    db: AsyncSession, items: Sequence[schemas.PictureCreate], embeddings: Sequence[list[float]]
+) -> list[AstronomyPicture]:
+    """Insert or update ``items`` keyed on ``published_on`` in one statement and one transaction.
 
     An existing row keeps its ``id``; within one batch the last item for a date wins
     (PostgreSQL cannot update the same row twice in one INSERT ... ON CONFLICT).
     """
     rows_by_date = {
-        item.date: {
+        item.published_on: {
             "id": uuid4(),
             "title": item.title,
             "explanation": item.explanation,
-            "url": item.url,
-            "date": item.date,
+            "image_url": item.image_url,
+            "published_on": item.published_on,
             "embedding": embedding,
         }
         for item, embedding in zip(items, embeddings, strict=True)
@@ -31,17 +31,17 @@ async def upsert_items(
     if not rows_by_date:
         return []
 
-    stmt = insert(Apod).values(list(rows_by_date.values()))
+    stmt = insert(AstronomyPicture).values(list(rows_by_date.values()))
     stmt = stmt.on_conflict_do_update(
-        index_elements=[Apod.date],
+        index_elements=[AstronomyPicture.published_on],
         set_={
             "title": stmt.excluded.title,
             "explanation": stmt.excluded.explanation,
-            "url": stmt.excluded.url,
+            "image_url": stmt.excluded.image_url,
             "embedding": stmt.excluded.embedding,
             "updated_at": func.now(),
         },
-    ).returning(Apod)
+    ).returning(AstronomyPicture)
 
     result = await db.scalars(stmt, execution_options={"populate_existing": True})
     rows = list(result.all())
@@ -51,30 +51,35 @@ async def upsert_items(
 
 async def search(
     db: AsyncSession, query_embedding: list[float], limit: int
-) -> list[tuple[Apod, float]]:
+) -> list[tuple[AstronomyPicture, float]]:
     """Nearest rows by cosine distance, with ``score = 1 - distance``.
 
     ``cosine_distance`` (``<=>``) matches the ``vector_cosine_ops`` HNSW index.
     """
-    distance = Apod.embedding.cosine_distance(query_embedding)
-    stmt = select(Apod, (1 - distance).label("score")).order_by(distance).limit(limit)
+    distance = AstronomyPicture.embedding.cosine_distance(query_embedding)
+    stmt = select(AstronomyPicture, (1 - distance).label("score")).order_by(distance).limit(limit)
     result = await db.execute(stmt)
     return [(row, float(score)) for row, score in result.all()]
 
 
-async def list_items(db: AsyncSession, limit: int, offset: int) -> list[Apod]:
-    """Rows ordered newest ``date`` first."""
-    stmt = select(Apod).order_by(Apod.date.desc()).limit(limit).offset(offset)
+async def list_items(db: AsyncSession, limit: int, offset: int) -> list[AstronomyPicture]:
+    """Rows ordered newest ``published_on`` first."""
+    stmt = (
+        select(AstronomyPicture)
+        .order_by(AstronomyPicture.published_on.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     return list((await db.scalars(stmt)).all())
 
 
-async def get_item(db: AsyncSession, item_id: UUID) -> Apod | None:
-    return await db.get(Apod, item_id)
+async def get_item(db: AsyncSession, item_id: UUID) -> AstronomyPicture | None:
+    return await db.get(AstronomyPicture, item_id)
 
 
 async def delete_item(db: AsyncSession, item_id: UUID) -> bool:
     """Delete the row; ``False`` when it does not exist."""
-    item = await db.get(Apod, item_id)
+    item = await db.get(AstronomyPicture, item_id)
     if item is None:
         return False
     await db.delete(item)

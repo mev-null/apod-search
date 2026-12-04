@@ -1,11 +1,11 @@
-"""api.settings — URL construction and defaults (issue #9). No database needed."""
+"""apod_search.config — URL construction and defaults (issue #9). No database needed."""
 
 import pytest
 
 
 @pytest.fixture
 def make_settings():
-    from api.settings import Settings
+    from apod_search.config import Settings
 
     def _make(**overrides):
         # _env_file=None: never read a developer's .env in tests

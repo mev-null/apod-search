@@ -1,5 +1,5 @@
 .venv/
-api/.venv/
+apod_search/.venv/
 venv/
 
 .git/

@@ -1,10 +1,10 @@
 """Load NASA APOD entries into the API.
 
 Fetches a date range from the APOD API in one request, keeps the images and POSTs them to
-``/data`` in batches (upsert on ``date``, so re-running is safe)::
+``/pictures`` in batches (upsert on ``published_on``, so re-running is safe)::
 
-    python -m api.scripts.load_data --days 30
-    python -m api.scripts.load_data --start 2025-01-01 --end 2025-01-31
+    python -m apod_search.scripts.load_data --days 30
+    python -m apod_search.scripts.load_data --start 2025-01-01 --end 2025-01-31
 
 Exit code is 1 when the fetch or any batch fails.
 """
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from api.settings import settings
+from apod_search.config import settings
 
 log = logging.getLogger("load_data")
 
@@ -42,13 +42,13 @@ class ApodEntry(TypedDict):
     url: NotRequired[str]
 
 
-class ApodItem(TypedDict):
-    """One element of the POST /data request body."""
+class PictureItem(TypedDict):
+    """One element of the POST /pictures request body."""
 
-    date: str
+    published_on: str
     title: str
     explanation: str
-    url: str
+    image_url: str
 
 
 _apod_response = TypeAdapter(list[ApodEntry])
@@ -56,7 +56,7 @@ _apod_response = TypeAdapter(list[ApodEntry])
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="python -m api.scripts.load_data", description=__doc__.split("\n\n")[0]
+        prog="python -m apod_search.scripts.load_data", description=__doc__.split("\n\n")[0]
     )
     parser.add_argument(
         "--days", type=int, help="load the last N days, today included (default 30)"
@@ -68,7 +68,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         default=settings.LOADER_API_URL,
         help="base URL of the API (default: LOADER_API_URL, %(default)s)",
     )
-    parser.add_argument("--batch-size", type=int, default=50, help="items per POST /data")
+    parser.add_argument("--batch-size", type=int, default=50, help="items per POST /pictures")
     ns = parser.parse_args(argv)
 
     if ns.days is not None and (ns.start or ns.end):
@@ -103,18 +103,18 @@ def build_request_params(start: date, end: date, api_key: str) -> dict[str, str]
     return {"api_key": api_key, "start_date": start.isoformat(), "end_date": end.isoformat()}
 
 
-def keep_images(raw: Iterable[ApodEntry]) -> list[ApodItem]:
-    """Keep complete image entries, projected to the fields POST /data accepts."""
-    kept: list[ApodItem] = []
+def keep_images(raw: Iterable[ApodEntry]) -> list[PictureItem]:
+    """Keep complete image entries, mapped to the fields POST /pictures accepts."""
+    kept: list[PictureItem] = []
     for entry in raw:
         explanation, url = entry.get("explanation"), entry.get("url")
         if entry["media_type"] == "image" and entry["title"] and explanation and url:
             kept.append(
                 {
-                    "date": entry["date"],
+                    "published_on": entry["date"],
                     "title": entry["title"],
                     "explanation": explanation,
-                    "url": url,
+                    "image_url": url,
                 }
             )
     return kept
@@ -144,14 +144,14 @@ def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
 
 
 def post_batches(
-    client: httpx.Client, api_url: str, items: list[ApodItem], size: int
+    client: httpx.Client, api_url: str, items: list[PictureItem], size: int
 ) -> tuple[int, int]:
-    """POST ``items`` to ``{api_url}/data``; returns ``(upserted, failed_batches)``."""
+    """POST ``items`` to ``{api_url}/pictures``; returns ``(upserted, failed_batches)``."""
     headers = {"X-API-Key": settings.API_KEY} if settings.API_KEY else {}
     upserted = failed = 0
     for n, batch in enumerate(batched(items, size), start=1):
         try:
-            response = client.post(f"{api_url.rstrip('/')}/data", json=batch, headers=headers)
+            response = client.post(f"{api_url.rstrip('/')}/pictures", json=batch, headers=headers)
             response.raise_for_status()
         except httpx.HTTPStatusError as e:
             failed += 1

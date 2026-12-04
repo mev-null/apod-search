@@ -4,8 +4,8 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlmodel import SQLModel
 
-from api.models import Apod  # noqa: F401
-from api.settings import settings
+from apod_search.config import settings
+from apod_search.models import AstronomyPicture  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

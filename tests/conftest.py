@@ -7,12 +7,12 @@ The suite runs against a real PostgreSQL with the pgvector extension:
   ``TEST_DATABASE_URL=postgresql://apod:apod@localhost:5432/apod_test uv run pytest``.
   The database named in the URL is created on first run if it does not exist.
 
-The embedding model is never loaded here. ``api.embeddings.get_embedder`` is overridden with a
-deterministic offline fake, so the tests exercise ordering, idempotency and dimension handling
-without a model download. The single test that loads the real model is marked ``slow``.
+The embedding model is never loaded here. ``apod_search.embeddings.get_embedder`` is overridden
+with a deterministic offline fake, so the tests exercise ordering, idempotency and dimension
+handling without a model download. The single test that loads the real model is marked ``slow``.
 
-Environment variables are set *before* ``api.*`` is imported because settings are read at
-import time; every ``api`` import below therefore happens inside fixtures.
+Environment variables are set *before* ``apod_search.*`` is imported because settings are read
+at import time; every ``apod_search`` import below therefore happens inside fixtures.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def migrated_database() -> Iterator[None]:
             "-m",
             "alembic",
             "-c",
-            str(ROOT / "api" / "alembic.ini"),
+            str(ROOT / "apod_search" / "alembic.ini"),
             "upgrade",
             "head",
         ],
@@ -114,10 +114,10 @@ async def clean_tables() -> AsyncIterator[None]:
 
     (asyncpg connections are bound to the event loop that created them.)
     """
-    from api.database import engine
+    from apod_search.database import engine
 
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE TABLE apod"))
+        await conn.execute(text("TRUNCATE TABLE astronomy_pictures"))
     yield
     await engine.dispose()
 
@@ -130,8 +130,8 @@ def fake_embedder() -> FakeEmbedder:
 @pytest.fixture
 async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
     """ASGI client with the embedding dependency stubbed. Lifespan is intentionally not run."""
-    from api.embeddings import get_embedder
-    from api.main import app
+    from apod_search.embeddings import get_embedder
+    from apod_search.main import app
 
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
     try:
@@ -141,11 +141,11 @@ async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
         app.dependency_overrides.clear()
 
 
-def apod(date: str, title: str, explanation: str | None = None) -> dict[str, str]:
-    """Build a valid POST /data item."""
+def picture(published_on: str, title: str, explanation: str | None = None) -> dict[str, str]:
+    """Build a valid POST /pictures item."""
     return {
         "title": title,
         "explanation": explanation or f"{title} — description",
-        "url": f"https://apod.nasa.gov/apod/image/{date.replace('-', '')}.jpg",
-        "date": date,
+        "image_url": f"https://apod.nasa.gov/apod/image/{published_on.replace('-', '')}.jpg",
+        "published_on": published_on,
     }

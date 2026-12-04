@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import Header, HTTPException, status
 
-from api.settings import settings
+from apod_search.config import settings
 
 
 async def require_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
