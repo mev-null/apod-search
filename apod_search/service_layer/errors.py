@@ -11,3 +11,7 @@ class StorageUnavailableError(DependencyUnavailableError):
 
 class EmbeddingUnavailableError(DependencyUnavailableError):
     """The embedding model cannot be loaded or failed to embed."""
+
+
+class PictureSourceUnavailableError(DependencyUnavailableError):
+    """The external source of pictures cannot be read."""

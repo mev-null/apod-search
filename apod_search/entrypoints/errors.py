@@ -18,7 +18,11 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apod_search.domain.errors import PictureNotFoundError
-from apod_search.service_layer.errors import EmbeddingUnavailableError, StorageUnavailableError
+from apod_search.service_layer.errors import (
+    EmbeddingUnavailableError,
+    PictureSourceUnavailableError,
+    StorageUnavailableError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,7 @@ class ErrorCode(StrEnum):
     METHOD_NOT_ALLOWED = "method_not_allowed"
     STORAGE_UNAVAILABLE = "storage_unavailable"
     EMBEDDING_UNAVAILABLE = "embedding_unavailable"
+    PICTURE_SOURCE_UNAVAILABLE = "picture_source_unavailable"
     INTERNAL_ERROR = "internal_error"
 
 
@@ -52,6 +57,9 @@ ERROR_SPECS: dict[type[Exception], ErrorSpec] = {
     StorageUnavailableError: ErrorSpec(503, ErrorCode.STORAGE_UNAVAILABLE, "Storage unavailable"),
     EmbeddingUnavailableError: ErrorSpec(
         503, ErrorCode.EMBEDDING_UNAVAILABLE, "Embedding model unavailable"
+    ),
+    PictureSourceUnavailableError: ErrorSpec(
+        502, ErrorCode.PICTURE_SOURCE_UNAVAILABLE, "Picture source unavailable"
     ),
 }
 

@@ -9,9 +9,12 @@ import pytest
 from apod_search.domain.errors import PictureNotFoundError
 from apod_search.domain.model import AstronomyPicture, PictureDraft
 from apod_search.service_layer import services
-from apod_search.service_layer.errors import StorageUnavailableError
+from apod_search.service_layer.errors import (
+    PictureSourceUnavailableError,
+    StorageUnavailableError,
+)
 from tests.conftest import FakeEmbedder
-from tests.unit.fakes import FakePictureRepository, FakeUnitOfWork
+from tests.unit.fakes import FakePictureRepository, FakePictureSource, FakeUnitOfWork
 
 
 class RecordingEmbedder(FakeEmbedder):
@@ -115,3 +118,25 @@ async def test_delete_missing_picture_raises_not_found_without_commit() -> None:
     with pytest.raises(PictureNotFoundError):
         await services.delete_picture(uuid4(), uow)
     assert uow.commits == 0
+
+
+async def test_import_ingests_each_page_in_its_own_transaction() -> None:
+    source = FakePictureSource([[draft(1, "a"), draft(2, "b")], [draft(3, "c")]])
+    uow = FakeUnitOfWork()
+    count = await services.import_pictures(
+        date(2025, 1, 1), date(2025, 1, 3), source, uow, FakeEmbedder()
+    )
+    assert count == 3
+    assert source.requested == [(date(2025, 1, 1), date(2025, 1, 3))]
+    assert uow.commits == 2
+    assert {p.title for p in uow.pictures.rows.values()} == {"a", "b", "c"}
+
+
+async def test_import_keeps_the_pages_stored_before_a_source_failure() -> None:
+    source = FakePictureSource([[draft(1, "a")]], fail_after=True)
+    uow = FakeUnitOfWork()
+    with pytest.raises(PictureSourceUnavailableError):
+        await services.import_pictures(
+            date(2025, 1, 1), date(2025, 1, 2), source, uow, FakeEmbedder()
+        )
+    assert {p.title for p in uow.pictures.rows.values()} == {"a"}
