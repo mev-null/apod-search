@@ -43,6 +43,21 @@ def test_explanation_text_strips_markup_label_and_appended_notes() -> None:
     )
 
 
+def test_explanation_text_closes_the_spaces_left_by_links() -> None:
+    html = (
+        "<strong>Explanation :</strong> Seen from "
+        '<a href="https://example.invalid/nasa">NASA</a> \'s camera in '
+        '<a href="https://example.invalid/c">Cepheus</a> . The nebula ( '
+        '<a href="https://example.invalid/m">Monoceros</a> ) glows , '
+        '“ <a href="https://example.invalid/q">quietly</a> ” , at '
+        '<a href="https://example.invalid/e">ESA</a> ’s request.'
+    )
+    assert explanation_text(html) == (
+        "Seen from NASA's camera in Cepheus. The nebula (Monoceros) glows, "
+        "“quietly”, at ESA’s request."
+    )
+
+
 def test_to_drafts_keeps_complete_images_with_the_hdurl() -> None:
     raw = [
         entry(1, explanation=EXPLANATION_HTML),

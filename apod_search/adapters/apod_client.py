@@ -27,7 +27,11 @@ PER_PAGE = 25  # the API's maximum
 # The notes APOD appends after the explanation (lectures, "Explore the Universe", ...) start
 # after a blank line.
 _APPENDED_NOTES = re.compile(r"<br\s*/?>\s*<br\s*/?>", re.IGNORECASE)
-_EXPLANATION_LABEL = re.compile(r"^\s*Explanation:\s*")
+_EXPLANATION_LABEL = re.compile(r"^\s*Explanation\s*:\s*")
+# The source puts a space after every link, so removing the tags leaves spaces before
+# punctuation and possessives ("Cepheus .", "NASA 's") and inside brackets ("( M31 )").
+_SPACE_BEFORE = re.compile(r"\s+(?=[.,;:?!)\]”]|['’]s\b)")
+_SPACE_AFTER = re.compile(r"(?<=[(\[“])\s+")
 
 
 class ApodEntry(TypedDict):
@@ -71,6 +75,7 @@ def explanation_text(html: str) -> str:
     extractor.feed(_APPENDED_NOTES.split(html, maxsplit=1)[0])
     extractor.close()
     text = " ".join("".join(extractor.parts).split())
+    text = _SPACE_AFTER.sub("", _SPACE_BEFORE.sub("", text))
     return _EXPLANATION_LABEL.sub("", text)
 
 
