@@ -18,7 +18,7 @@
       ]
     }
   },
-  "postCreateCommand": "pip install uv && uv sync",
+  "postCreateCommand": "pip install uv && uv sync --group dev",
   "workspaceFolder": "/workspaces/vector-search",
   "forwardPorts": [
     8000,
