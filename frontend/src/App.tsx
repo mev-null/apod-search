@@ -1,103 +1,103 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useState } from "react";
 
-import { api, type Picture } from "./api/client";
-import { LatestPicture } from "./components/LatestPicture";
-import { PictureCard } from "./components/PictureCard";
+import type { Item } from "./api/pictures";
+import { DetailPanel } from "./components/DetailPanel";
+import { Featured } from "./components/Featured";
+import { PictureGrid } from "./components/PictureGrid";
+import { SearchBox } from "./components/SearchBox";
+import { usePictures } from "./hooks/usePictures";
+import { useSearchQuery } from "./hooks/useSearchQuery";
 
-const PAGE_SIZE = 12;
-
-type Item = { picture: Picture; score?: number };
-type Page = { items: Item[]; nextPageToken: string };
-
-/** One page of the newest pictures, or of the search results for ``query``. */
-async function fetchPage(query: string, pageToken: string): Promise<Page> {
-  const paging = { pageSize: PAGE_SIZE, pageToken: pageToken || undefined };
-  if (query) {
-    const { data, error } = await api.GET("/v1/pictures:search", {
-      params: { query: { query, ...paging } },
-    });
-    if (error) throw new Error(error.title);
-    return {
-      items: data.results.map((r) => ({ picture: r.picture, score: r.score })),
-      nextPageToken: data.nextPageToken,
-    };
-  }
-  const { data, error } = await api.GET("/v1/pictures", { params: { query: paging } });
-  if (error) throw new Error(error.title);
-  return { items: data.pictures.map((picture) => ({ picture })), nextPageToken: data.nextPageToken };
-}
+const PAGE_SIZE = 24;
+const EXAMPLES = ["spiral galaxy", "aurora over a frozen lake", "comet tail", "Saturn's rings"];
 
 export function App() {
-  const [input, setInput] = useState("");
-  const [query, setQuery] = useState("");
-  const [items, setItems] = useState<Item[]>([]);
-  const [nextPageToken, setNextPageToken] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  // Only the latest request may update the page.
-  const requestId = useRef(0);
+  const [query, search] = useSearchQuery();
+  const pictures = usePictures(query, PAGE_SIZE);
+  const [selected, setSelected] = useState<Item | null>(null);
+  const close = useCallback(() => setSelected(null), []);
+  const goTo = useCallback(
+    (next: string) => {
+      setSelected(null);
+      search(next);
+    },
+    [search],
+  );
 
-  const load = useCallback(async (q: string, pageToken: string) => {
-    const id = ++requestId.current;
-    setLoading(true);
-    setError("");
-    try {
-      const page = await fetchPage(q, pageToken);
-      if (id !== requestId.current) return;
-      setItems((prev) => (pageToken ? [...prev, ...page.items] : page.items));
-      setNextPageToken(page.nextPageToken);
-    } catch (e) {
-      if (id === requestId.current) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (id === requestId.current) setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void load(query, "");
-  }, [load, query]);
-
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    setQuery(input.trim());
-  };
-
-  let status = "";
-  if (loading) status = "読み込み中…";
-  else if (error) status = `読み込みに失敗しました: ${error}`;
-  else if (items.length === 0) status = "該当する写真がありません。";
-  else status = query ? `「${query}」の検索結果 ${items.length} 件` : `新しい順に ${items.length} 件`;
+  const { items, loading, error } = pictures;
+  const [newest, ...rest] = items;
+  const home = query === "";
 
   return (
-    <main>
-      <h1>APOD Search</h1>
-      <LatestPicture />
-      <form onSubmit={onSubmit}>
-        <input
-          type="search"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="例: a spiral galaxy seen face-on"
-          aria-label="検索する文章"
-        />
-        <button type="submit">検索</button>
-      </form>
-      <div className="status" role="status">
-        {status}
-      </div>
-      <div className="grid">
-        {items.map(({ picture, score }) => (
-          <PictureCard key={picture.id} picture={picture} score={score} />
-        ))}
-      </div>
-      {nextPageToken && (
-        <button className="more" disabled={loading} onClick={() => void load(query, nextPageToken)}>
-          もっと見る
-        </button>
+    <div className={selected ? "page with-detail" : "page"}>
+      {loading && <div className="progress" role="progressbar" aria-label="読み込み中" />}
+
+      {home ? (
+        <header className="home-header">
+          <h1 className="wordmark">APOD Search</h1>
+          <p className="tagline">NASA の天体写真を、説明文の意味で探す</p>
+          <SearchBox query={query} onSearch={goTo} large autoFocus />
+          <div className="chips" aria-label="検索の例">
+            {EXAMPLES.map((example) => (
+              <button key={example} type="button" className="chip" onClick={() => goTo(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+        </header>
+      ) : (
+        <header className="top-bar">
+          <div className="top-bar-inner">
+          <a
+            className="wordmark small"
+            href="/"
+            onClick={(e) => {
+              e.preventDefault();
+              goTo("");
+            }}
+          >
+            APOD Search
+          </a>
+          <SearchBox query={query} onSearch={goTo} />
+          </div>
+        </header>
       )}
-      <footer>
-        NASA の Astronomy Picture of the Day を、説明文の意味で検索します。英語での検索を推奨します。
-      </footer>
-    </main>
+
+      <main className="content">
+        {error && (
+          <div className="notice" role="alert">
+            <p>写真を読み込めませんでした（{error}）。</p>
+            <button type="button" className="button-text" onClick={pictures.retry}>
+              再読み込み
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && items.length === 0 && (
+          <div className="notice">
+            {home ? (
+              <p>写真がまだありません。取り込みを実行すると、ここに表示されます。</p>
+            ) : (
+              <p>「{query}」に近い写真は見つかりませんでした。別の言葉で検索してください。</p>
+            )}
+          </div>
+        )}
+
+        {home && newest && <Featured item={newest} onSelect={setSelected} />}
+        {home && rest.length > 0 && (
+          <h2 className="section-heading">最近の写真</h2>
+        )}
+        {!home && items.length > 0 && (
+          <p className="result-summary">「{query}」に意味の近い順</p>
+        )}
+        <PictureGrid
+          items={home ? rest : items}
+          onSelect={setSelected}
+          onEndReached={pictures.loadMore}
+        />
+      </main>
+
+      {selected && <DetailPanel item={selected} onClose={close} />}
+    </div>
   );
 }
