@@ -35,7 +35,6 @@ RETRY_AFTER_SECONDS = 5
 class ErrorCode(StrEnum):
     VALIDATION_ERROR = "validation_error"
     BAD_REQUEST = "bad_request"  # any other 4xx raised by the framework
-    UNAUTHORIZED = "unauthorized"
     PICTURE_NOT_FOUND = "picture_not_found"
     NOT_FOUND = "not_found"  # unknown path
     METHOD_NOT_ALLOWED = "method_not_allowed"
@@ -66,9 +65,8 @@ ERROR_SPECS: dict[type[Exception], ErrorSpec] = {
 INTERNAL_ERROR_SPEC = ErrorSpec(500, ErrorCode.INTERNAL_ERROR, "Internal server error")
 VALIDATION_ERROR_SPEC = ErrorSpec(422, ErrorCode.VALIDATION_ERROR, "Validation error")
 
-# HTTPException raised by the framework (unknown path, wrong method) or by require_api_key.
+# HTTPException raised by the framework (unknown path, wrong method).
 HTTP_EXCEPTION_CODES: dict[int, ErrorCode] = {
-    401: ErrorCode.UNAUTHORIZED,
     404: ErrorCode.NOT_FOUND,
     405: ErrorCode.METHOD_NOT_ALLOWED,
 }

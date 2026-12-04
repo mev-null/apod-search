@@ -72,10 +72,3 @@ async def get_picture(picture_id: UUID, uow: UnitOfWork) -> AstronomyPicture:
     if picture is None:
         raise PictureNotFoundError(picture_id)
     return picture
-
-
-async def delete_picture(picture_id: UUID, uow: UnitOfWork) -> None:
-    async with uow:
-        if not await uow.pictures.delete(picture_id):
-            raise PictureNotFoundError(picture_id)
-        await uow.commit()

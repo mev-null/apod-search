@@ -52,10 +52,6 @@ class FakePictureRepository:
         self._maybe_fail()
         return self.rows.get(picture_id)
 
-    async def delete(self, picture_id: UUID) -> bool:
-        self._maybe_fail()
-        return self.rows.pop(picture_id, None) is not None
-
     def _maybe_fail(self) -> None:
         if self.fail_with is not None:
             raise self.fail_with

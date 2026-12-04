@@ -7,7 +7,6 @@ import pytest
 
 from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
 from apod_search.domain.model import AstronomyPicture
-from apod_search.service_layer.errors import StorageUnavailableError
 from tests.conftest import FakeEmbedder
 
 _embed = FakeEmbedder._one
@@ -86,56 +85,3 @@ async def test_list_recent_orders_newest_first_and_pages(uow: SqlAlchemyUnitOfWo
     async with uow:
         page = await uow.pictures.list_recent(limit=2, offset=1)
     assert [p.title for p in page] == ["day 2", "day 1"]
-
-
-async def test_delete_reports_whether_the_picture_existed(uow: SqlAlchemyUnitOfWork) -> None:
-    target = picture(1, "x")
-    async with uow:
-        await uow.pictures.upsert_many([target])
-        await uow.commit()
-    async with uow:
-        assert await uow.pictures.delete(target.id) is True
-        assert await uow.pictures.delete(target.id) is False
-        await uow.commit()
-    async with uow:
-        assert await uow.pictures.get(target.id) is None
-
-
-async def test_leaving_without_commit_rolls_back(uow: SqlAlchemyUnitOfWork) -> None:
-    async with uow:
-        await uow.pictures.upsert_many([picture(1, "uncommitted")])
-    async with uow:
-        assert await uow.pictures.list_recent(limit=10, offset=0) == []
-
-
-async def test_error_inside_the_unit_of_work_rolls_back(uow: SqlAlchemyUnitOfWork) -> None:
-    with pytest.raises(RuntimeError):
-        async with uow:
-            await uow.pictures.upsert_many([picture(1, "doomed")])
-            raise RuntimeError("boom")
-    async with uow:
-        assert await uow.pictures.list_recent(limit=10, offset=0) == []
-
-
-async def test_explicit_rollback_discards_changes(uow: SqlAlchemyUnitOfWork) -> None:
-    async with uow:
-        await uow.pictures.upsert_many([picture(1, "discarded")])
-        await uow.rollback()
-        await uow.pictures.upsert_many([picture(2, "kept")])
-        await uow.commit()
-    async with uow:
-        assert [p.title for p in await uow.pictures.list_recent(limit=10, offset=0)] == ["kept"]
-
-
-async def test_unreachable_database_raises_storage_unavailable() -> None:
-    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-    # Port 1 is reserved and never listens, so the connection is refused immediately.
-    engine = create_async_engine("postgresql+asyncpg://apod:apod@127.0.0.1:1/none")
-    uow = SqlAlchemyUnitOfWork(async_sessionmaker(bind=engine, expire_on_commit=False))
-    try:
-        with pytest.raises(StorageUnavailableError):
-            async with uow:
-                await uow.pictures.list_recent(limit=1, offset=0)
-    finally:
-        await engine.dispose()

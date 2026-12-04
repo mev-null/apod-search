@@ -13,15 +13,6 @@ class SearchRequest(BaseModel):
     limit: int = Field(default=10, ge=1, le=100)
 
 
-class PictureCreate(BaseModel):
-    """One item of the POST /pictures request body; every field is required."""
-
-    title: str = Field(min_length=1)
-    explanation: str = Field(min_length=1)
-    image_url: str = Field(min_length=1)
-    published_on: dt.date
-
-
 class PictureRead(BaseModel):
     """A stored picture."""
 
