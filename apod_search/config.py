@@ -1,3 +1,4 @@
+from pydantic import HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _SYNC_DRIVER = "postgresql+psycopg2"
@@ -32,7 +33,7 @@ class Settings(BaseSettings):
     API_KEY: str | None = None
 
     # APOD Basic JSON API, the source the ingest command reads; it needs no API key.
-    NASA_APOD_URL: str = "https://science.nasa.gov/wp-json/wp/v2/apod-basic"
+    NASA_APOD_URL: HttpUrl = HttpUrl("https://science.nasa.gov/wp-json/wp/v2/apod-basic")
 
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     EMBEDDING_DIM: int = 384

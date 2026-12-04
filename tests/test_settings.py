@@ -49,3 +49,19 @@ def test_driver_is_normalised_whatever_the_input_scheme(make_settings, given: st
     s = make_settings(DATABASE_URL=given)
     assert s.sync_database_url == "postgresql+psycopg2://u:p@h:5432/d"
     assert s.async_database_url == "postgresql+asyncpg://u:p@h:5432/d"
+
+
+def test_nasa_apod_url_default_is_kept_verbatim(make_settings) -> None:
+    assert str(make_settings().NASA_APOD_URL) == (
+        "https://science.nasa.gov/wp-json/wp/v2/apod-basic"
+    )
+
+
+@pytest.mark.parametrize(
+    "given", ["science.nasa.gov/wp-json/wp/v2/apod-basic", "ftp://science.nasa.gov/x", ""]
+)
+def test_nasa_apod_url_must_be_an_http_url(make_settings, given: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="NASA_APOD_URL"):
+        make_settings(NASA_APOD_URL=given)
