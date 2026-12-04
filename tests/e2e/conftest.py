@@ -21,9 +21,11 @@ def _empty_database(empty_database: None) -> None:
 async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
     """ASGI client with the embedding dependency stubbed. Lifespan is intentionally not run."""
     from apod_search.entrypoints.app import app
-    from apod_search.entrypoints.dependencies import get_embedder
+    from apod_search.entrypoints.dependencies import get_embedder, get_search_min_score
 
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
+    # FakeEmbedder scores unrelated texts near 0; keep them so ranking and paging can be tested.
+    app.dependency_overrides[get_search_min_score] = lambda: -1.0
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
             yield c

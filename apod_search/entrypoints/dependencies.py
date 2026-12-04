@@ -26,5 +26,11 @@ def get_embedder() -> Embedder:
     return FastEmbedEmbedder(settings.EMBEDDING_MODEL, settings.EMBEDDING_QUERY_PREFIX)
 
 
+def get_search_min_score() -> float:
+    """The score a search result must exceed to be returned."""
+    return settings.SEARCH_MIN_SCORE
+
+
 UnitOfWorkDep = Annotated[UnitOfWork, Depends(get_unit_of_work)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+SearchMinScoreDep = Annotated[float, Depends(get_search_min_score)]

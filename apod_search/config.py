@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     # that retrieve longer passages.
     EMBEDDING_QUERY_PREFIX: str = "Represent this sentence for searching relevant passages: "
     EMBEDDING_DIM: int = 384
+    # Search results scoring this or less (cosine similarity) are left out.
+    SEARCH_MIN_SCORE: float = 0.5
 
     # True makes SQLAlchemy echo every statement, embedding vectors included: development only.
     DEBUG: bool = False

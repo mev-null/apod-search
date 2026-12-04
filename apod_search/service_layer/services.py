@@ -51,13 +51,22 @@ async def import_pictures(
 
 
 async def search_pictures(
-    query: str, limit: int, offset: int, uow: UnitOfWork, embedder: Embedder
+    query: str,
+    limit: int,
+    offset: int,
+    uow: UnitOfWork,
+    embedder: Embedder,
+    min_score: float = -1.0,
 ) -> list[SearchHit]:
-    """Up to ``limit`` pictures nearest to ``query``, highest score first, skipping ``offset``."""
+    """Up to ``limit`` pictures nearest to ``query``, highest score first, skipping ``offset``.
+
+    Pictures scoring ``min_score`` or less are left out.
+    """
     embedding = await embedder.embed_query(query)
     async with uow:
         nearest = await uow.pictures.search(embedding, limit, offset)
-    return [SearchHit.from_distance(picture, distance) for picture, distance in nearest]
+    hits = [SearchHit.from_distance(picture, distance) for picture, distance in nearest]
+    return [hit for hit in hits if hit.score > min_score]
 
 
 async def list_pictures(limit: int, before: date | None, uow: UnitOfWork) -> list[AstronomyPicture]:
