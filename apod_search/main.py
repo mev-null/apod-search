@@ -1,7 +1,7 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
 from apod_search.config import settings
@@ -26,11 +26,12 @@ openapi_tags = [
 async def lifespan(app: FastAPI):
     # Load the model once at startup (not at import time) and fail fast if its dimension does
     # not match the database column.
-    embedder = await run_in_threadpool(get_embedder)
-    if embedder.dim != settings.EMBEDDING_DIM:
+    embedder = await asyncio.to_thread(get_embedder)
+    if embedder.dimension != settings.EMBEDDING_DIM:
         raise RuntimeError(
-            f"embedding model {settings.EMBEDDING_MODEL!r} produces {embedder.dim}-d vectors, "
-            f"but EMBEDDING_DIM is {settings.EMBEDDING_DIM}; changing the model needs a migration"
+            f"embedding model {settings.EMBEDDING_MODEL!r} produces "
+            f"{embedder.dimension}-d vectors, but EMBEDDING_DIM is {settings.EMBEDDING_DIM}; "
+            "changing the model needs a migration"
         )
     yield
 

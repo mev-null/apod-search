@@ -123,18 +123,19 @@ Docker image.
 ├── apod_search/
 │   ├── main.py            FastAPI app, lifespan (model warm-up + dimension check), routers
 │   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
-│   ├── database.py        async engine + session dependency (asyncpg)
-│   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
+│   ├── database.py        FastAPI dependency: get_unit_of_work()
+│   ├── embeddings.py      FastAPI dependency: get_embedder()
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── adapters/orm.py    SQLAlchemy table AstronomyPictureRecord (published_on unique, vector(384))
+│   ├── service_layer/     ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
+│   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
+│   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed)
 │   ├── schemas.py         request/response models (Pydantic v2)
-│   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
 │   ├── routers/           search.py, pictures.py, health.py
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
 ├── loader/                ingest CLI, a separate HTTP client of the API
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
 │   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
-├── tests/                 unit/ (no database); e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
+├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root

@@ -78,7 +78,6 @@ forbidden_modules = [
     "apod_search.config",
     "apod_search.database",
     "apod_search.embeddings",
-    "apod_search.crud",
     "apod_search.schemas",
     "apod_search.routers",
     "apod_search.main",

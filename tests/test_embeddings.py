@@ -1,4 +1,4 @@
-"""apod_search.embeddings (issue #7) and a sanity check of the test double."""
+"""apod_search.adapters.embeddings (issue #7) and a sanity check of the test double."""
 
 import math
 
@@ -16,15 +16,15 @@ def _cos(a: list[float], b: list[float]) -> float:
 
 
 def test_normalize_returns_unit_vector() -> None:
-    from apod_search.embeddings import normalize
+    from apod_search.adapters.embeddings import normalize
 
     assert normalize([3.0, 4.0]) == pytest.approx([0.6, 0.8])
     assert normalize([0.0, 0.0]) == [0.0, 0.0], "zero vector must not divide by zero"
 
 
-def test_fake_embedder_is_deterministic_and_normalised() -> None:
+async def test_fake_embedder_is_deterministic_and_normalised() -> None:
     e = FakeEmbedder()
-    a1, a2, b = e.embed(["Spiral Galaxy", "spiral   galaxy", "aurora"])
+    a1, a2, b = await e.embed(["Spiral Galaxy", "spiral   galaxy", "aurora"])
     assert a1 == a2
     assert len(a1) == DIM
     assert _norm(a1) == pytest.approx(1.0)
@@ -32,14 +32,14 @@ def test_fake_embedder_is_deterministic_and_normalised() -> None:
 
 
 @pytest.mark.slow
-def test_real_model_matches_configured_dimension() -> None:
+async def test_real_model_matches_configured_dimension() -> None:
     """Downloads ~90 MB on first run. Guards against changing the model without a migration."""
+    from apod_search.adapters.embeddings import FastEmbedEmbedder
     from apod_search.config import settings
-    from apod_search.embeddings import FastEmbedEmbedder
 
-    e = FastEmbedEmbedder()
-    (vec,) = e.embed(["Saturn's rings in infrared"])
-    assert e.dim == settings.EMBEDDING_DIM == len(vec) == 384
+    e = FastEmbedEmbedder(settings.EMBEDDING_MODEL)
+    (vec,) = await e.embed(["Saturn's rings in infrared"])
+    assert e.dimension == settings.EMBEDDING_DIM == len(vec) == 384
     assert _norm(vec) == pytest.approx(1.0, abs=1e-3)
 
 

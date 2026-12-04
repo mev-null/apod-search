@@ -23,7 +23,7 @@ class PictureCreate(BaseModel):
 class PictureRead(BaseModel):
     """A stored picture."""
 
-    # SQLAlchemy -> Pydantic
+    # domain entity (dataclass) -> Pydantic
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

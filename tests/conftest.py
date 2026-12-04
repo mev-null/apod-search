@@ -23,7 +23,7 @@ import math
 import os
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Iterator, Sequence
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -48,9 +48,9 @@ class FakeEmbedder:
     tests need: an exact-text query must come back first with score ~1, everything else far below.
     """
 
-    dim = DIM
+    dimension = DIM
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         return [self._one(t) for t in texts]
 
     @staticmethod
