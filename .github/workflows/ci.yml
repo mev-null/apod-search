@@ -61,4 +61,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t apod-vector-search .
+      - uses: docker/setup-buildx-action@v3
+      # mode=max also caches the intermediate layers, including the baked-in embedding model,
+      # so the model is downloaded again only when the dependencies or EMBEDDING_MODEL change.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: apod-vector-search
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
