@@ -5,7 +5,13 @@ from datetime import date
 from uuid import UUID, uuid4
 
 from apod_search.domain.errors import PictureNotFoundError
-from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchHit, keep_latest_per_day
+from apod_search.domain.model import (
+    AstronomyPicture,
+    PictureDraft,
+    SearchHit,
+    SearchPosition,
+    keep_latest_per_day,
+)
 from apod_search.service_layer.ports import Embedder, PictureSource, UnitOfWork
 
 
@@ -53,19 +59,19 @@ async def import_pictures(
 async def search_pictures(
     query: str,
     limit: int,
-    offset: int,
+    after: SearchPosition | None,
     uow: UnitOfWork,
     embedder: Embedder,
     min_score: float = -1.0,
 ) -> list[SearchHit]:
-    """Up to ``limit`` pictures nearest to ``query``, highest score first, skipping ``offset``.
+    """Up to ``limit`` pictures nearest to ``query``, highest score first, after ``after`` if set.
 
     Pictures scoring ``min_score`` or less are left out.
     """
     embedding = await embedder.embed_query(query)
     async with uow:
-        nearest = await uow.pictures.search(embedding, limit, offset)
-    hits = [SearchHit.from_distance(picture, distance) for picture, distance in nearest]
+        nearest = await uow.pictures.search(embedding, limit, after)
+    hits = [SearchHit(picture, distance) for picture, distance in nearest]
     return [hit for hit in hits if hit.score > min_score]
 
 

@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, literal, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apod_search.adapters.database import storage_errors
 from apod_search.adapters.orm import AstronomyPictureRecord
-from apod_search.domain.model import AstronomyPicture
+from apod_search.domain.model import AstronomyPicture, SearchPosition
 
 Record = AstronomyPictureRecord
 
@@ -51,16 +51,16 @@ class SqlAlchemyPictureRepository:
         return [_to_entity(r) for r in records]
 
     async def search(
-        self, embedding: Sequence[float], limit: int, offset: int
+        self, embedding: Sequence[float], limit: int, after: SearchPosition | None
     ) -> list[tuple[AstronomyPicture, float]]:
         # Exact: every row is compared, so every page is complete.
         distance = Record.embedding.cosine_distance(list(embedding))
-        stmt = (
-            select(Record, distance.label("distance"))
-            .order_by(distance)
-            .limit(limit)
-            .offset(offset)
-        )
+        stmt = select(Record, distance.label("distance")).order_by(distance, Record.id).limit(limit)
+        if after is not None:
+            stmt = stmt.where(
+                tuple_(distance, Record.id)
+                > tuple_(literal(after.distance), literal(after.picture_id))
+            )
         with storage_errors():
             rows = (await self._session.execute(stmt)).all()
         return [(_to_entity(record), float(d)) for record, d in rows]

@@ -83,18 +83,20 @@ async def test_upsert_failure_rolls_back_without_commit() -> None:
 
 async def test_search_returns_hits_with_score_highest_first() -> None:
     uow = FakeUnitOfWork(FakePictureRepository([stored(1, "aurora"), stored(2, "comet")]))
-    hits = await services.search_pictures("aurora explanation", 2, 0, uow, FakeEmbedder())
+    hits = await services.search_pictures("aurora explanation", 2, None, uow, FakeEmbedder())
     assert [h.picture.title for h in hits] == ["aurora", "comet"]
     assert hits[0].score == pytest.approx(1.0)
     assert hits[0].score > hits[1].score
-    rest = await services.search_pictures("aurora explanation", 2, 1, uow, FakeEmbedder())
+    rest = await services.search_pictures(
+        "aurora explanation", 2, hits[0].position, uow, FakeEmbedder()
+    )
     assert [h.picture.title for h in rest] == ["comet"]
 
 
 async def test_search_leaves_out_hits_at_or_below_the_minimum_score() -> None:
     uow = FakeUnitOfWork(FakePictureRepository([stored(1, "aurora"), stored(2, "comet")]))
     hits = await services.search_pictures(
-        "aurora explanation", 2, 0, uow, FakeEmbedder(), min_score=0.5
+        "aurora explanation", 2, None, uow, FakeEmbedder(), min_score=0.5
     )
     assert [h.picture.title for h in hits] == ["aurora"]
 

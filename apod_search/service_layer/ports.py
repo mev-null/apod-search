@@ -6,7 +6,7 @@ from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture, PictureDraft
+from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchPosition
 
 
 class PictureRepository(Protocol):
@@ -15,9 +15,12 @@ class PictureRepository(Protocol):
         ...
 
     async def search(
-        self, embedding: Sequence[float], limit: int, offset: int
+        self, embedding: Sequence[float], limit: int, after: SearchPosition | None
     ) -> list[tuple[AstronomyPicture, float]]:
-        """Pictures with their cosine distance to ``embedding``, nearest first."""
+        """Pictures with their cosine distance to ``embedding``, nearest first.
+
+        Equal distances are ordered by picture id; only pictures after ``after`` if set.
+        """
         ...
 
     async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:

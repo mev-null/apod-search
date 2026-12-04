@@ -7,8 +7,9 @@ base64 of JSON, so its format can change without changing the API.
 import base64
 import datetime as dt
 import hashlib
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 
 class InvalidPageTokenError(Exception):
@@ -26,10 +27,12 @@ class ListPageToken(_Token):
 
 
 class SearchPageToken(_Token):
-    """The next page of a search starts at rank ``offset`` of the query hashed in ``query``."""
+    """The next page of a search of the query hashed in ``query`` starts after the result at
+    cosine distance ``distance`` of picture ``picture_id``."""
 
     query: str
-    offset: int = Field(ge=1)
+    distance: float
+    picture_id: UUID
 
     @staticmethod
     def query_digest(query: str) -> str:

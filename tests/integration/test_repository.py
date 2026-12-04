@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 
 from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
-from apod_search.domain.model import AstronomyPicture
+from apod_search.domain.model import AstronomyPicture, SearchPosition
 from tests.conftest import FakeEmbedder
 
 _embed = FakeEmbedder._one
@@ -70,7 +70,7 @@ async def test_search_orders_by_cosine_distance(uow: SqlAlchemyUnitOfWork) -> No
         )
         await uow.commit()
     async with uow:
-        nearest = await uow.pictures.search(_embed("aurora"), limit=2, offset=0)
+        nearest = await uow.pictures.search(_embed("aurora"), limit=2, after=None)
     assert len(nearest) == 2
     (best, best_distance), (_, second_distance) = nearest
     assert best.title == "b"
@@ -91,11 +91,28 @@ async def test_list_orders_newest_first_and_starts_before_a_day(
     assert [p.title for p in rest] == ["day 2", "day 1"]
 
 
-async def test_search_skips_offset_results(uow: SqlAlchemyUnitOfWork) -> None:
+async def test_search_continues_after_a_position(uow: SqlAlchemyUnitOfWork) -> None:
     async with uow:
         await uow.pictures.upsert([picture(d, f"day {d}") for d in (1, 2, 3)])
         await uow.commit()
     async with uow:
-        all_hits = await uow.pictures.search(_embed("day 1"), limit=3, offset=0)
-        tail = await uow.pictures.search(_embed("day 1"), limit=3, offset=1)
+        all_hits = await uow.pictures.search(_embed("day 1"), limit=3, after=None)
+        first, distance = all_hits[0]
+        tail = await uow.pictures.search(
+            _embed("day 1"), limit=3, after=SearchPosition(distance, first.id)
+        )
     assert [p.id for p, _ in tail] == [p.id for p, _ in all_hits[1:]]
+
+
+async def test_search_orders_equal_distances_by_id(uow: SqlAlchemyUnitOfWork) -> None:
+    async with uow:
+        await uow.pictures.upsert([picture(d, f"day {d}", "same text") for d in (1, 2, 3)])
+        await uow.commit()
+    async with uow:
+        hits = await uow.pictures.search(_embed("same text"), limit=3, after=None)
+        first, distance = hits[0]
+        rest = await uow.pictures.search(
+            _embed("same text"), limit=3, after=SearchPosition(distance, first.id)
+        )
+    assert [p.id for p, _ in hits] == sorted(p.id for p, _ in hits)
+    assert [p.id for p, _ in rest] == [p.id for p, _ in hits[1:]]

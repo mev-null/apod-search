@@ -3,7 +3,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Self
 from uuid import UUID
 
 
@@ -35,14 +34,26 @@ class AstronomyPicture:
 
 
 @dataclass(frozen=True)
+class SearchPosition:
+    """A place in the search order: by cosine distance, then by picture id."""
+
+    distance: float
+    picture_id: UUID
+
+
+@dataclass(frozen=True)
 class SearchHit:
     picture: AstronomyPicture
-    score: float
+    distance: float
 
-    @classmethod
-    def from_distance(cls, picture: AstronomyPicture, distance: float) -> Self:
-        """``score`` is the cosine similarity, i.e. ``1 - cosine distance``."""
-        return cls(picture, 1.0 - distance)
+    @property
+    def score(self) -> float:
+        """The cosine similarity, i.e. ``1 - cosine distance``."""
+        return 1.0 - self.distance
+
+    @property
+    def position(self) -> SearchPosition:
+        return SearchPosition(self.distance, self.picture.id)
 
 
 def keep_latest_per_day(drafts: Sequence[PictureDraft]) -> list[PictureDraft]:

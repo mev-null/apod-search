@@ -12,7 +12,7 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture, PictureDraft
+from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchPosition
 from apod_search.service_layer.errors import PictureSourceUnavailableError
 
 
@@ -37,11 +37,16 @@ class FakePictureRepository:
         return stored
 
     async def search(
-        self, embedding: Sequence[float], limit: int, offset: int
+        self, embedding: Sequence[float], limit: int, after: SearchPosition | None
     ) -> list[tuple[AstronomyPicture, float]]:
         self._maybe_fail()
-        scored = [(p, _cosine_distance(p.embedding, embedding)) for p in self.rows.values()]
-        return sorted(scored, key=lambda pair: pair[1])[offset : offset + limit]
+        scored = sorted(
+            ((p, _cosine_distance(p.embedding, embedding)) for p in self.rows.values()),
+            key=lambda pair: (pair[1], pair[0].id),
+        )
+        if after is not None:
+            scored = [(p, d) for p, d in scored if (d, p.id) > (after.distance, after.picture_id)]
+        return scored[:limit]
 
     async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
         self._maybe_fail()
