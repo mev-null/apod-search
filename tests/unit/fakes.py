@@ -5,13 +5,15 @@ are passed to the services.
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import replace
+from datetime import date
 from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture
+from apod_search.domain.model import AstronomyPicture, PictureDraft
+from apod_search.service_layer.errors import PictureSourceUnavailableError
 
 
 class FakePictureRepository:
@@ -95,6 +97,22 @@ class FakeUnitOfWork:
     async def rollback(self) -> None:
         self.rollbacks += 1
         self._pictures.rows = dict(self._snapshot)
+
+
+class FakePictureSource:
+    """Yields the given pages, then fails if ``fail_after`` is set."""
+
+    def __init__(self, pages: Sequence[list[PictureDraft]], fail_after: bool = False) -> None:
+        self._pages = pages
+        self._fail_after = fail_after
+        self.requested: list[tuple[date, date]] = []
+
+    async def pages(self, start: date, end: date) -> AsyncIterator[list[PictureDraft]]:
+        self.requested.append((start, end))
+        for page in self._pages:
+            yield page
+        if self._fail_after:
+            raise PictureSourceUnavailableError("source failed")
 
 
 def _cosine_distance(a: Sequence[float], b: Sequence[float]) -> float:

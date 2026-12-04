@@ -1,11 +1,12 @@
 """Use cases. They see the outside world only through the ports and own the transaction."""
 
 from collections.abc import Sequence
+from datetime import date
 from uuid import UUID, uuid4
 
 from apod_search.domain.errors import PictureNotFoundError
 from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchHit, keep_latest_per_day
-from apod_search.service_layer.ports import Embedder, UnitOfWork
+from apod_search.service_layer.ports import Embedder, PictureSource, UnitOfWork
 
 
 async def ingest_pictures(
@@ -33,6 +34,19 @@ async def ingest_pictures(
     async with uow:
         stored = await uow.pictures.upsert_many(pictures)
         await uow.commit()
+    return stored
+
+
+async def import_pictures(
+    start: date, end: date, source: PictureSource, uow: UnitOfWork, embedder: Embedder
+) -> int:
+    """Ingest every page ``source`` publishes in the range, one transaction per page.
+
+    Returns the number of pictures stored. Pages ingested before a failure stay stored.
+    """
+    stored = 0
+    async for drafts in source.pages(start, end):
+        stored += len(await ingest_pictures(drafts, uow, embedder))
     return stored
 
 

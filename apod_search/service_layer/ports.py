@@ -1,11 +1,12 @@
 """Ports: what the service layer needs from the outside world, declared as Protocols."""
 
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from datetime import date
 from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture
+from apod_search.domain.model import AstronomyPicture, PictureDraft
 
 
 class PictureRepository(Protocol):
@@ -56,4 +57,13 @@ class Embedder(Protocol):
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         """One unit-length vector per text, in order."""
+        ...
+
+
+class PictureSource(Protocol):
+    def pages(self, start: date, end: date) -> AsyncIterator[list[PictureDraft]]:
+        """The drafts published from ``start`` to ``end``, one page at a time.
+
+        Raises ``PictureSourceUnavailableError`` when a page cannot be read.
+        """
         ...
