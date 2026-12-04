@@ -105,21 +105,6 @@ async def test_get_picture_returns_it_or_raises_not_found() -> None:
     assert excinfo.value.picture_id == missing
 
 
-async def test_delete_picture_commits() -> None:
-    picture = stored(1, "x")
-    uow = FakeUnitOfWork(FakePictureRepository([picture]))
-    await services.delete_picture(picture.id, uow)
-    assert uow.commits == 1
-    assert uow.pictures.rows == {}
-
-
-async def test_delete_missing_picture_raises_not_found_without_commit() -> None:
-    uow = FakeUnitOfWork()
-    with pytest.raises(PictureNotFoundError):
-        await services.delete_picture(uuid4(), uow)
-    assert uow.commits == 0
-
-
 async def test_import_ingests_each_page_in_its_own_transaction() -> None:
     source = FakePictureSource([[draft(1, "a"), draft(2, "b")], [draft(3, "c")]])
     uow = FakeUnitOfWork()

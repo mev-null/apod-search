@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,12 +69,6 @@ class SqlAlchemyPictureRepository:
         with storage_errors():
             record = await self._session.get(Record, picture_id)
         return None if record is None else _to_entity(record)
-
-    async def delete(self, picture_id: UUID) -> bool:
-        stmt = delete(Record).where(Record.id == picture_id).returning(Record.id)
-        with storage_errors():
-            deleted = (await self._session.execute(stmt)).scalar_one_or_none()
-        return deleted is not None
 
 
 def _to_entity(record: AstronomyPictureRecord) -> AstronomyPicture:

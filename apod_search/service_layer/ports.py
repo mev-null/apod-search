@@ -26,10 +26,6 @@ class PictureRepository(Protocol):
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None: ...
 
-    async def delete(self, picture_id: UUID) -> bool:
-        """``False`` when the picture does not exist."""
-        ...
-
 
 class UnitOfWork(Protocol):
     """One transaction. Leaving ``async with`` without ``commit()`` discards the changes."""
