@@ -13,7 +13,7 @@ export function Featured({ item, onSelect }: Props) {
   return (
     <section className="featured" aria-labelledby="featured-heading">
       <h2 id="featured-heading" className="section-heading">
-        {isToday ? "今日の一枚" : "最新の一枚"}
+        {isToday ? "今日の写真" : "最新の写真"}
       </h2>
       <button type="button" className="featured-card" onClick={() => onSelect(item)}>
         <img src={picture.imageUrl} alt="" decoding="async" />

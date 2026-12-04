@@ -41,7 +41,7 @@ export function DetailPanel({ item, onClose }: Props) {
         </p>
         <a className="button-tonal" href={picture.imageUrl} target="_blank" rel="noopener noreferrer">
           <OpenInNewIcon />
-          原寸の画像を開く
+          元画像を開く
         </a>
         <p className="detail-explanation" lang="en">
           {picture.explanation}

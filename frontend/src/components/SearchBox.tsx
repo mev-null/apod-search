@@ -44,7 +44,7 @@ export function SearchBox({ query, onSearch, large = false, autoFocus = false }:
         type="search"
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="英語で検索（例: spiral galaxy）"
+        placeholder="英語のキーワードで検索"
         aria-label="写真を検索"
         autoFocus={autoFocus}
         enterKeyHint="search"

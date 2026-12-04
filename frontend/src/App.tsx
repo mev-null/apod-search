@@ -35,7 +35,7 @@ export function App() {
       {home ? (
         <header className="home-header">
           <h1 className="wordmark">APOD Search</h1>
-          <p className="tagline">NASA の天体写真を、説明文の意味で探す</p>
+          <p className="tagline">NASA Astronomy Picture of the Day の写真検索</p>
           <SearchBox query={query} onSearch={goTo} large autoFocus />
           <div className="chips" aria-label="検索の例">
             {EXAMPLES.map((example) => (
@@ -66,9 +66,9 @@ export function App() {
       <main className="content">
         {error && (
           <div className="notice" role="alert">
-            <p>写真を読み込めませんでした（{error}）。</p>
+            <p>読み込みに失敗しました（{error}）</p>
             <button type="button" className="button-text" onClick={pictures.retry}>
-              再読み込み
+              再試行
             </button>
           </div>
         )}
@@ -76,19 +76,19 @@ export function App() {
         {!loading && !error && items.length === 0 && (
           <div className="notice">
             {home ? (
-              <p>写真がまだありません。取り込みを実行すると、ここに表示されます。</p>
+              <p>写真が登録されていません。</p>
             ) : (
-              <p>「{query}」に近い写真は見つかりませんでした。別の言葉で検索してください。</p>
+              <p>「{query}」に一致する写真はありません。</p>
             )}
           </div>
         )}
 
         {home && newest && <Featured item={newest} onSelect={setSelected} />}
         {home && rest.length > 0 && (
-          <h2 className="section-heading">最近の写真</h2>
+          <h2 className="section-heading">過去の写真</h2>
         )}
         {!home && items.length > 0 && (
-          <p className="result-summary">「{query}」に意味の近い順</p>
+          <p className="result-summary">「{query}」の検索結果</p>
         )}
         <PictureGrid
           items={home ? rest : items}
