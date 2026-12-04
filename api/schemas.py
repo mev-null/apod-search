@@ -1,38 +1,39 @@
-from pydantic import BaseModel
-from typing import Optional, List, Any
+import datetime as dt
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SearchQuery(BaseModel):
-    """Request"""
+    """Request body of POST /search."""
 
-    query: str
-    limit: int = 10
+    query: str = Field(min_length=1)
+    limit: int = Field(default=10, ge=1, le=100)
 
 
-class SearchResultItem(BaseModel):
-    """Response"""
+class ApodIn(BaseModel):
+    """One item of the POST /data request body; every field is required."""
 
+    title: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    date: dt.date
+
+
+class ApodOut(BaseModel):
+    """A stored APOD entry."""
+
+    # SQLAlchemy -> Pydantic
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
     title: str
-    date: str
+    explanation: str
     url: str
-    """SQLAlchemy -> Pydantic"""
-
-    class Config:
-        orm_mode = True
+    date: dt.date
 
 
-class ItemToDelete(BaseModel):
-    """Request body for deleting an item"""
+class SearchResultItem(ApodOut):
+    """A search hit; ``score`` is the cosine similarity (1 - cosine distance)."""
 
-    title: str
-    date: str
-    url: str
-
-
-class DataSave(BaseModel):
-    """データベースに保存するためのスキーマ"""
-
-    title: str
-    url: str
-    date: str
-    embedding: List[float]
+    score: float

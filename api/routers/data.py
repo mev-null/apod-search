@@ -1,63 +1,57 @@
-from fastapi import APIRouter, Depends, HTTPException
-from typing import List
-from sqlalchemy.ext.asyncio import AsyncSession
-from sentence_transformers import SentenceTransformer
+from typing import Annotated
+from uuid import UUID
 
-import schemas, crud
-from database import get_async_db
-from models import NasaApodInput
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
 
-router = APIRouter()
+from api import crud, schemas
+from api.database import DbSession
+from api.embeddings import EmbedderDep
+from api.security import require_api_key
 
-_model = SentenceTransformer("all-MiniLM-L6-v2")
+router = APIRouter(prefix="/data", tags=["data"])
 
 
-@router.post("/data", response_model=List[schemas.SearchResultItem], tags=["Data Management"])
-async def load_data(items: List[NasaApodInput], db: AsyncSession = Depends(get_async_db)):
+@router.post(
+    "",
+    response_model=list[schemas.ApodOut],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
+)
+async def upsert_data(items: list[schemas.ApodIn], db: DbSession, embedder: EmbedderDep):
+    """APOD の項目を受け取り、説明文を埋め込んで保存する。
+
+    同じ `date` の項目が既にあれば上書きする (`id` は維持)。
+    全件を 1 つのトランザクションで登録する。
     """
-    APODデータのリストを受け取り、ベクトル埋め込みを生成してデータベースに保存
-
-    Args:
-      items (List[NasaApodInput]): それぞれが`title`, `explanation`, `url`, `date`を持つオブジェクトのリスト。
-      db (AsyncSession): データベースへの非同期セッション。
-
-    Returns:
-      List[models.Apod]: データベースへの保存に成功した項目のリスト。各項目はSQLAlchemyのモデルオブジェクト
-    """
-    created_items = []
-    for item in items:
-        # 1. explanationテキストをベクトル化
-        embedding = _model.encode(item.explanation).tolist()
-
-        # 2. 保存用のPydanticスキーマインスタンスを作成
-        item_to_save = schemas.DataSave(
-            title=item.title, url=item.url, date=item.date, embedding=embedding
-        )
-
-        # 3. CRUD関数を呼び出してデータベースに保存
-        created_item = await crud.create_item(db=db, item=item_to_save)
-        created_items.append(created_item)
-
-    return created_items
+    embeddings = await run_in_threadpool(embedder.embed, [item.explanation for item in items])
+    return await crud.upsert_items(db, items, embeddings)
 
 
-@router.delete("/data", status_code=200, tags=["Data Management"])
-async def delete_item(
-    item_to_delete: schemas.ItemToDelete, db: AsyncSession = Depends(get_async_db)
+@router.get("", response_model=list[schemas.ApodOut])
+async def list_data(
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """
-    Deletes a specific item from the database based on its title, date, and url.
-    """
-    deleted_item = await crud.delete_item_by_details(db, item_to_delete)
+    """保存済みの項目を `date` の新しい順に返す。"""
+    return await crud.list_items(db, limit=limit, offset=offset)
 
-    if deleted_item is None:
-        raise HTTPException(status_code=404, detail="Item not found")
 
-    return {
-        "message": "Item deleted successfully",
-        "deleted_item": {
-            "title": deleted_item.title,
-            "date": deleted_item.date,
-            "url": deleted_item.url,
-        },
-    }
+@router.get("/{item_id}", response_model=schemas.ApodOut)
+async def get_data(item_id: UUID, db: DbSession):
+    item = await crud.get_item(db, item_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="item not found")
+    return item
+
+
+@router.delete(
+    "/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_api_key)],
+)
+async def delete_data(item_id: UUID, db: DbSession) -> Response:
+    if not await crud.delete_item(db, item_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="item not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

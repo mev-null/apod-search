@@ -14,6 +14,7 @@ env/
 # パスワードやAPIキーが含まれるため絶対コミットしない
 .env
 .env.*
+!.env.example
 .envrc
 *.pem
 
