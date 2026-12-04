@@ -8,7 +8,7 @@ Search NASA's [Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix
 in plain language — *"a spiral galaxy seen face-on"*, *"aurora over a frozen lake"* — and get
 the pictures whose descriptions mean that, not just the ones that contain those words.
 
-FastAPI · SQLAlchemy 2.0 · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
+FastAPI · SQLAlchemy 2.0 · PostgreSQL + pgvector (exact cosine search) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
 
 ```bash
 curl -s -G localhost:8000/v1/pictures:search \
@@ -42,7 +42,7 @@ flowchart LR
     subgraph api["FastAPI (apod_search/)"]
         IMP --> EMB["fastembed<br/>bge-small-en-v1.5 · 384-d · L2-normalised"]
         Q["GET /v1/pictures:search?query"] --> EMB
-        EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
+        EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>exact cosine search")]
         EMB -->|"ORDER BY embedding <=> q LIMIT n"| PG
         PG --> RES["{results: [{picture, score}], nextPageToken}"]
     end
@@ -52,8 +52,8 @@ flowchart LR
    `media_type == "image"`, turns each HTML `explanation` into plain text, embeds the title followed by it, and upserts on `published_on` (APOD publishes one picture per day, so the
    publication date is the natural key; re-running the ingest never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
-   paths, so read and write can never drift), prefixed with BGE's query instruction, then `ORDER BY embedding <=> :q` — cosine distance
-   served by an HNSW index. `score = 1 − distance`.
+   paths, so read and write can never drift), prefixed with BGE's query instruction, then `ORDER BY embedding <=> :q` — exact cosine
+   distance over every row. `score = 1 − distance`.
 3. **Schema** — SQLAlchemy 2.0 declarative models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
    Migrations run automatically when the container starts.
 
@@ -171,7 +171,7 @@ Docker image.
 │   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
 │   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health),
 │   │                      cli.py (ingest command)
-│   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
+│   └── migrations/        Alembic (baseline creates the extension and table)
 ├── frontend/              React + TypeScript (Vite); openapi.json → generated types; Dockerfile + nginx.conf
 ├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app,
@@ -189,9 +189,10 @@ Docker image.
   fastembed runs `BAAI/bge-small-en-v1.5` on ONNX Runtime in ~70 MB with no API key,
   which keeps "anyone can `docker compose up`" true. The dimension (384) is asserted at start-up
   against the DB column so the model cannot be swapped without a migration.
-- **Cosine + HNSW** — embeddings are L2-normalised on write, the query uses `<=>`
-  (`cosine_distance`) and the index is built with `vector_cosine_ops`; operator and opclass must
-  match or Postgres falls back to a sequential scan.
+- **Exact search, no vector index** — embeddings are L2-normalised on write and the query orders by
+  `<=>` (`cosine_distance`) over every row. APOD adds one picture a day (about 11,000 in all), and
+  an exact scan of 11,000 rows takes about 12 ms. An HNSW index returns at most `hnsw.ef_search`
+  (40 by default) rows per query, which would cut pages of up to 100 results short.
 - **Upsert on `published_on`** — ingest is idempotent and atomic (one transaction per batch), so a
   half-failed load never leaves partial rows.
 - **Migrations as a separate step** — a one-off `migrate` container runs `alembic upgrade head`

@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
 
+from apod_search.domain.model import SearchPosition
 from apod_search.entrypoints import page_tokens, schemas
 from apod_search.entrypoints.dependencies import EmbedderDep, SearchMinScoreDep, UnitOfWorkDep
 from apod_search.entrypoints.errors import problem_responses
@@ -84,17 +85,20 @@ async def search_pictures(
     """
     size = _effective_page_size(page_size)
     digest = SearchPageToken.query_digest(query)
-    offset = 0
+    after = None
     if page_token:
         token = page_tokens.decode(page_token, SearchPageToken)
         if token.query != digest:
             raise page_tokens.InvalidPageTokenError("the page token belongs to another query")
-        offset = token.offset
-    hits = await services.search_pictures(query, size + 1, offset, uow, embedder, min_score)
+        after = SearchPosition(token.distance, token.picture_id)
+    hits = await services.search_pictures(query, size + 1, after, uow, embedder, min_score)
     next_page_token = ""
     if len(hits) > size:
         hits = hits[:size]
-        next_page_token = page_tokens.encode(SearchPageToken(query=digest, offset=offset + size))
+        last = hits[-1].position
+        next_page_token = page_tokens.encode(
+            SearchPageToken(query=digest, distance=last.distance, picture_id=last.picture_id)
+        )
     return schemas.SearchPicturesResponse(
         results=[schemas.SearchResult.model_validate(h) for h in hits],
         next_page_token=next_page_token,
