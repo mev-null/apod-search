@@ -17,7 +17,7 @@ help: ## Show this list
 env: ## Create .env from .env.example if it does not exist
 	@test -f .env || cp .env.example .env
 
-up: env ## Build and start db + app (migrations run on boot)
+up: env ## Build and start db + app (the migrate service runs first)
 	docker compose up -d --build
 
 dev: env ## Same as up, with the source mounted and uvicorn --reload

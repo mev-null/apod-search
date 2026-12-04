@@ -8,6 +8,14 @@ COPY pyproject.toml uv.lock ./
 
 RUN uv sync --frozen --no-dev
 
+# Bake the embedding model into the image so that containers start without downloading it.
+# Keep the default in step with EMBEDDING_MODEL in apod_search/config.py.
+ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+ENV FASTEMBED_CACHE_PATH=/opt/fastembed
+# The non-root runtime user only reads the cache; some cache files are written owner-only.
+RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; TextEmbedding(model_name=os.environ['EMBEDDING_MODEL'])" \
+    && chmod -R a+rX "$FASTEMBED_CACHE_PATH"
+
 COPY . .
 
 ENV PATH="/app/.venv/bin:$PATH"
@@ -17,7 +25,7 @@ USER app
 
 EXPOSE 8000
 
-# start-period covers the first-run model download in the lifespan handler.
+# start-period covers loading the baked-in model in the lifespan handler.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
 
