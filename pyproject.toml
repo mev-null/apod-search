@@ -20,6 +20,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "import-linter>=2.17",
     "pyright>=1.1.414",
     "pytest>=8",
     "pytest-asyncio>=0.24",
@@ -49,3 +50,36 @@ pythonVersion = "3.12"
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "standard"
+
+[tool.importlinter]
+root_package = "apod_search"
+include_external_packages = true
+
+# More layers are added as the migration introduces them (service_layer, entrypoints).
+[[tool.importlinter.contracts]]
+name = "Layers depend inwards only"
+type = "layers"
+layers = [
+    "apod_search.adapters",
+    "apod_search.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "The domain depends on no framework, infrastructure or other application module"
+type = "forbidden"
+source_modules = ["apod_search.domain"]
+forbidden_modules = [
+    "fastapi",
+    "pydantic",
+    "pydantic_settings",
+    "sqlalchemy",
+    "pgvector",
+    "fastembed",
+    "apod_search.config",
+    "apod_search.database",
+    "apod_search.embeddings",
+    "apod_search.crud",
+    "apod_search.schemas",
+    "apod_search.routers",
+    "apod_search.main",
+]

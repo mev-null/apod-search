@@ -44,6 +44,9 @@ jobs:
       - name: Type check (pyright)
         run: uv run pyright
 
+      - name: Import contracts (import-linter)
+        run: uv run lint-imports
+
       - name: Migrate (alembic upgrade head)
         run: uv run alembic -c apod_search/alembic.ini upgrade head
 

@@ -100,7 +100,7 @@ make logs                            # follow the app logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
 make test-all                        # also the slow test: downloads the real model (~90 MB), checks 384-d
 make fmt                             # ruff format + auto-fix; `make lint` only checks
-make check                           # what CI runs: lint (ruff, pyright), alembic upgrade + check, tests
+make check                           # what CI runs: lint (ruff, pyright, import-linter), alembic upgrade + check, tests
 make revision m="describe change"    # autogenerate a migration, then review it
 make migrate                         # apply migrations to the local database
 make psql                            # psql inside the db container
