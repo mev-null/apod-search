@@ -23,8 +23,15 @@ def test_explicit_range() -> None:
         ["--start", "2025-01-01"],
         ["--days", "0"],
         ["--start", "2025-01-02", "--end", "2025-01-01"],
+        ["--reembed", "--days", "5"],
     ],
 )
 def test_rejects_invalid_arguments(argv: list[str]) -> None:
     with pytest.raises(SystemExit):
         cli.parse_args(argv)
+
+
+def test_reembed_takes_no_dates() -> None:
+    ns = cli.parse_args(["--reembed"])
+    assert ns.reembed
+    assert ns.days is None

@@ -4,7 +4,7 @@ from datetime import date, datetime
 from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, func
+from sqlalchemy import CheckConstraint, DateTime, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from apod_search.config import settings
@@ -26,6 +26,21 @@ class AstronomyPictureRecord(Base):
     published_on: Mapped[date] = mapped_column(unique=True, index=True)
     embedding: Mapped[list[float]] = mapped_column(Vector(settings.EMBEDDING_DIM))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class EmbeddingMetadataRecord(Base):
+    """The single row of ``embedding_metadata``: how the stored vectors were made."""
+
+    __tablename__ = "embedding_metadata"
+    __table_args__ = (CheckConstraint("singleton", name="embedding_metadata_single_row"),)
+
+    singleton: Mapped[bool] = mapped_column(primary_key=True, default=True)
+    model_name: Mapped[str]
+    dimension: Mapped[int]
+    text_version: Mapped[int]
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )

@@ -5,6 +5,14 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+# Changes whenever searchable_text changes: vectors of different text versions are not comparable.
+SEARCHABLE_TEXT_VERSION = 1
+
+
+def searchable_text(title: str, explanation: str) -> str:
+    """The text a picture is found by: its title, then its explanation."""
+    return f"{title}\n\n{explanation}"
+
 
 @dataclass(frozen=True)
 class PictureDraft:
@@ -17,8 +25,7 @@ class PictureDraft:
 
     @property
     def searchable_text(self) -> str:
-        """The text the picture is found by: its title, then its explanation."""
-        return f"{self.title}\n\n{self.explanation}"
+        return searchable_text(self.title, self.explanation)
 
 
 @dataclass
@@ -31,6 +38,20 @@ class AstronomyPicture:
     explanation: str
     image_url: str
     embedding: list[float]
+
+    @property
+    def searchable_text(self) -> str:
+        return searchable_text(self.title, self.explanation)
+
+
+@dataclass(frozen=True)
+class EmbeddingMetadata:
+    """How the stored vectors were made. Vectors made any other way are not comparable with them,
+    even at the same dimension."""
+
+    model_name: str
+    dimension: int
+    text_version: int
 
 
 @dataclass(frozen=True)

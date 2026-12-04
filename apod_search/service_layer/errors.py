@@ -15,3 +15,7 @@ class EmbeddingUnavailableError(DependencyUnavailableError):
 
 class PictureSourceUnavailableError(DependencyUnavailableError):
     """The external source of pictures cannot be read."""
+
+
+class EmbeddingMismatchError(Exception):
+    """The stored vectors were not made by the current embedding model and text version."""

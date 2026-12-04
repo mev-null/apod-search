@@ -6,7 +6,10 @@ from typing import Self
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from apod_search.adapters.database import storage_errors
-from apod_search.adapters.repository import SqlAlchemyPictureRepository
+from apod_search.adapters.repository import (
+    SqlAlchemyEmbeddingMetadataRepository,
+    SqlAlchemyPictureRepository,
+)
 
 
 class SqlAlchemyUnitOfWork:
@@ -20,6 +23,7 @@ class SqlAlchemyUnitOfWork:
         self._session_factory = session_factory
         self._session: AsyncSession | None = None
         self._pictures: SqlAlchemyPictureRepository | None = None
+        self._embedding_metadata: SqlAlchemyEmbeddingMetadataRepository | None = None
 
     @property
     def pictures(self) -> SqlAlchemyPictureRepository:
@@ -27,9 +31,16 @@ class SqlAlchemyUnitOfWork:
             raise RuntimeError("use the unit of work inside 'async with'")
         return self._pictures
 
+    @property
+    def embedding_metadata(self) -> SqlAlchemyEmbeddingMetadataRepository:
+        if self._embedding_metadata is None:
+            raise RuntimeError("use the unit of work inside 'async with'")
+        return self._embedding_metadata
+
     async def __aenter__(self) -> Self:
         self._session = self._session_factory()
         self._pictures = SqlAlchemyPictureRepository(self._session)
+        self._embedding_metadata = SqlAlchemyEmbeddingMetadataRepository(self._session)
         return self
 
     async def __aexit__(
@@ -38,7 +49,8 @@ class SqlAlchemyUnitOfWork:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        session, self._session, self._pictures = self._session, None, None
+        session, self._session = self._session, None
+        self._pictures = self._embedding_metadata = None
         if session is not None:
             with storage_errors():
                 await session.close()

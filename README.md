@@ -187,8 +187,14 @@ Docker image.
 
 - **Why fastembed** — the original build used `sentence-transformers` (PyTorch, >1 GB image);
   fastembed runs `BAAI/bge-small-en-v1.5` on ONNX Runtime in ~70 MB with no API key,
-  which keeps "anyone can `docker compose up`" true. The dimension (384) is asserted at start-up
-  against the DB column so the model cannot be swapped without a migration.
+  which keeps "anyone can `docker compose up`" true.
+- **Embedding metadata** — vectors of different models are not comparable even at the same
+  dimension, and searching them gives wrong results without any error. The `embedding_metadata`
+  row records the model, dimension and searchable-text version the stored vectors were made with.
+  The API refuses to start, and the ingest to store, when they differ from the configured model
+  or when the vector column has another dimension. After changing `EMBEDDING_MODEL` (same
+  dimension), run `make reembed`: it embeds every stored picture again in one transaction, from
+  the stored text, without calling NASA. Another dimension needs a migration first.
 - **Exact search, no vector index** — embeddings are L2-normalised on write and the query orders by
   `<=>` (`cosine_distance`) over every row. APOD adds one picture a day (about 11,000 in all), and
   an exact scan of 11,000 rows takes about 12 ms. An HNSW index returns at most `hnsw.ef_search`

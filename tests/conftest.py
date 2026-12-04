@@ -48,6 +48,7 @@ class FakeEmbedder:
     tests need: an exact-text query must come back first with score ~1, everything else far below.
     """
 
+    model_name = "fake-embedder"
     dimension = DIM
 
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
@@ -125,6 +126,6 @@ async def empty_database(migrated_database: None) -> AsyncIterator[None]:
     from apod_search.adapters.database import engine
 
     async with engine.begin() as conn:
-        await conn.execute(text("TRUNCATE TABLE astronomy_pictures"))
+        await conn.execute(text("TRUNCATE TABLE astronomy_pictures, embedding_metadata"))
     yield
     await engine.dispose()

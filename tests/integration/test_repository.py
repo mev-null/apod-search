@@ -1,12 +1,13 @@
 """SqlAlchemyPictureRepository and SqlAlchemyUnitOfWork against PostgreSQL + pgvector."""
 
+from dataclasses import replace
 from datetime import date
 from uuid import uuid4
 
 import pytest
 
 from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
-from apod_search.domain.model import AstronomyPicture, SearchPosition
+from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, SearchPosition
 from tests.conftest import FakeEmbedder
 
 _embed = FakeEmbedder._one
@@ -116,3 +117,37 @@ async def test_search_orders_equal_distances_by_id(uow: SqlAlchemyUnitOfWork) ->
         )
     assert [p.id for p, _ in hits] == sorted(p.id for p, _ in hits)
     assert [p.id for p, _ in rest] == [p.id for p, _ in hits[1:]]
+
+
+async def test_count_and_embedding_dimension(uow: SqlAlchemyUnitOfWork) -> None:
+    async with uow:
+        await uow.pictures.upsert([picture(d, f"day {d}") for d in (1, 2)])
+        await uow.commit()
+    async with uow:
+        assert await uow.pictures.count() == 2
+        assert await uow.pictures.embedding_dimension() == 384
+
+
+async def test_upsert_of_a_stored_picture_replaces_its_vector(uow: SqlAlchemyUnitOfWork) -> None:
+    async with uow:
+        (original,) = await uow.pictures.upsert([picture(1, "a", "old text")])
+        await uow.commit()
+    async with uow:
+        await uow.pictures.upsert([replace(original, embedding=_embed("new text"))])
+        await uow.commit()
+    async with uow:
+        fetched = await uow.pictures.get(original.id)
+    assert fetched is not None
+    assert fetched.embedding == pytest.approx(_embed("new text"), abs=1e-6)
+
+
+async def test_embedding_metadata_is_saved_once_and_replaced(uow: SqlAlchemyUnitOfWork) -> None:
+    async with uow:
+        assert await uow.embedding_metadata.get() is None
+        await uow.embedding_metadata.save(EmbeddingMetadata("model-a", 384, 1))
+        await uow.commit()
+    async with uow:
+        await uow.embedding_metadata.save(EmbeddingMetadata("model-b", 384, 2))
+        await uow.commit()
+    async with uow:
+        assert await uow.embedding_metadata.get() == EmbeddingMetadata("model-b", 384, 2)
