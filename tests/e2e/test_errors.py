@@ -53,13 +53,8 @@ async def test_validation_error_lists_field_violations(client: AsyncClient) -> N
     assert set(errors[0]) == {"loc", "msg", "type"}, "the input is not echoed back"
 
 
-async def test_unauthorized_keeps_the_authenticate_header(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from apod_search.config import settings
-
-    monkeypatch.setattr(settings, "API_KEY", "s3cret")
-    r = await client.post("/pictures", json=[picture("2025-01-01", "x")])
+async def test_unauthorized_keeps_the_authenticate_header(anonymous_client: AsyncClient) -> None:
+    r = await anonymous_client.post("/pictures", json=[picture("2025-01-01", "x")])
     assert_problem(r, 401, "unauthorized")
     assert r.headers["www-authenticate"] == "APIKey"
 

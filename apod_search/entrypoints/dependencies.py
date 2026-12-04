@@ -7,7 +7,8 @@ import secrets
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, HTTPException, Security, status
+from fastapi.security import APIKeyHeader
 
 from apod_search.adapters.database import session_factory
 from apod_search.adapters.embeddings import FastEmbedEmbedder
@@ -27,16 +28,20 @@ def get_embedder() -> Embedder:
     return FastEmbedEmbedder(settings.EMBEDDING_MODEL)
 
 
-async def require_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
-    """Guard for write endpoints.
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
-    When ``settings.API_KEY`` is empty (local development) every request passes; otherwise the
-    ``X-API-Key`` header must match it (compared in constant time).
+
+async def require_api_key(x_api_key: Annotated[str | None, Security(_api_key_header)]) -> None:
+    """Guard for administrator endpoints: ``X-API-Key`` must match ``settings.API_KEY``.
+
+    Compared in constant time. Without a configured key every request is rejected.
     """
     expected = settings.API_KEY
-    if not expected:
-        return
-    if x_api_key is None or not secrets.compare_digest(x_api_key.encode(), expected.encode()):
+    if (
+        not expected
+        or x_api_key is None
+        or not secrets.compare_digest(x_api_key.encode(), expected.encode())
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid or missing X-API-Key",

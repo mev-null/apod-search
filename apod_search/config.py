@@ -28,8 +28,8 @@ class Settings(BaseSettings):
     # Takes precedence over the POSTGRES_* parts when set.
     DATABASE_URL: str | None = None
 
-    # If set, POST /pictures and DELETE /pictures/{picture_id} require the header
-    # ``X-API-Key: <value>``.
+    # The administrators' key: POST and DELETE /pictures require ``X-API-Key: <value>``.
+    # The app refuses to start without it.
     API_KEY: str | None = None
 
     # APOD Basic JSON API, the source the ingest command reads; it needs no API key.
