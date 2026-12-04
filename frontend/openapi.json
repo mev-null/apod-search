@@ -120,10 +120,11 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "検索する文章。写真の説明文が英語のため、英語で書くと精度が高い。",
+              "maxLength": 500,
+              "description": "検索する文章（500 文字以内）。写真の説明文が英語のため、英語で書くと精度が高い。",
               "title": "Query"
             },
-            "description": "検索する文章。写真の説明文が英語のため、英語で書くと精度が高い。"
+            "description": "検索する文章（500 文字以内）。写真の説明文が英語のため、英語で書くと精度が高い。"
           },
           {
             "name": "pageSize",

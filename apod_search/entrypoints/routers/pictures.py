@@ -14,6 +14,7 @@ router = APIRouter(prefix="/v1", tags=["pictures"])
 
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
+MAX_QUERY_LENGTH = 500
 
 PageSize = Annotated[
     int,
@@ -70,7 +71,11 @@ async def search_pictures(
         str,
         Query(
             min_length=1,
-            description="検索する文章。写真の説明文が英語のため、英語で書くと精度が高い。",
+            max_length=MAX_QUERY_LENGTH,
+            description=(
+                f"検索する文章（{MAX_QUERY_LENGTH} 文字以内）。"
+                "写真の説明文が英語のため、英語で書くと精度が高い。"
+            ),
         ),
     ],
     uow: UnitOfWorkDep,
