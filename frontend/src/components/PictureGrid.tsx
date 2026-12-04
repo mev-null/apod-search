@@ -6,16 +6,17 @@ import { formatDate } from "../format";
 type Props = {
   items: Item[];
   onSelect: (item: Item, from: HTMLElement | null) => void;
-  onEndReached: () => void;
+  /** Called when the end of the grid comes near; without it, nothing more loads on scroll. */
+  onEndReached?: () => void;
 };
 
-/** Image tiles; reaching the end of the grid asks for the next page. */
+/** Image tiles. */
 export function PictureGrid({ items, onSelect, onEndReached }: Props) {
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const element = sentinel.current;
-    if (element === null) return;
+    if (element === null || onEndReached === undefined) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) onEndReached();

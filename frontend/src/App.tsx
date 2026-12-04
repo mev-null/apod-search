@@ -10,11 +10,14 @@ import { useSearchQuery } from "./hooks/useSearchQuery";
 import { collapseInto, expandFrom } from "./viewTransition";
 
 const PAGE_SIZE = 24;
+// Home: the newest picture, then this many past ones until more are asked for.
+const HOME_PAST_PICTURES = 5;
 const EXAMPLES = ["spiral galaxy", "aurora over a frozen lake", "comet tail", "Saturn's rings"];
 
 export function App() {
   const [query, search] = useSearchQuery();
-  const pictures = usePictures(query, PAGE_SIZE);
+  const home = query === "";
+  const pictures = usePictures(query, home ? 1 + HOME_PAST_PICTURES : PAGE_SIZE, PAGE_SIZE);
   const [selected, setSelected] = useState<Item | null>(null);
   // The image the open picture was chosen from, which it grows from and shrinks back into.
   const origin = useRef<HTMLElement | null>(null);
@@ -33,7 +36,6 @@ export function App() {
 
   const { items, loading, error } = pictures;
   const [newest, ...rest] = items;
-  const home = query === "";
 
   return (
     <div className="page">
@@ -100,8 +102,15 @@ export function App() {
         <PictureGrid
           items={home ? rest : items}
           onSelect={open}
-          onEndReached={pictures.loadMore}
+          onEndReached={home ? undefined : pictures.loadMore}
         />
+        {home && pictures.nextPageToken && (
+          <div className="more">
+            <button type="button" className="button-outlined" disabled={loading} onClick={pictures.loadMore}>
+              もっと見る
+            </button>
+          </div>
+        )}
       </main>
 
       {selected && <DetailPanel item={selected} onClose={close} />}

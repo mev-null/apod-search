@@ -119,6 +119,13 @@ svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
   color: var(--primary); font-weight: 500; cursor: pointer;
 }
 .button-text:hover { background: var(--surface); }
+.more { display: flex; justify-content: center; margin-top: 32px; }
+.button-outlined {
+  height: 40px; padding: 0 24px; border: 1px solid var(--outline); border-radius: 20px;
+  background: transparent; color: var(--primary); font-weight: 500; cursor: pointer;
+}
+.button-outlined:hover { background: var(--surface); }
+.button-outlined:disabled { opacity: 0.6; cursor: default; }
 
 /* Today's picture: image and text side by side, stacked on narrow screens. */
 .featured-card {

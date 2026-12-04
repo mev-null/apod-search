@@ -11,8 +11,11 @@ type State = {
 
 const initial: State = { items: [], nextPageToken: "", loading: true, error: "" };
 
-/** Pages of the newest pictures, or of the results for ``query``; restarts when it changes. */
-export function usePictures(query: string, pageSize: number) {
+/**
+ * Pages of the newest pictures, or of the results for ``query``; restarts when it changes.
+ * The first page holds ``firstPageSize`` items, each later one ``pageSize``.
+ */
+export function usePictures(query: string, firstPageSize: number, pageSize: number) {
   const [state, setState] = useState<State>(initial);
   // Only the latest request may update the state.
   const requestId = useRef(0);
@@ -22,7 +25,7 @@ export function usePictures(query: string, pageSize: number) {
       const id = ++requestId.current;
       setState((s) => ({ ...s, loading: true, error: "" }));
       try {
-        const page = await fetchPage(query, pageSize, pageToken);
+        const page = await fetchPage(query, pageToken ? pageSize : firstPageSize, pageToken);
         if (id !== requestId.current) return;
         setState((s) => ({
           items: pageToken ? [...s.items, ...page.items] : page.items,
@@ -35,7 +38,7 @@ export function usePictures(query: string, pageSize: number) {
         setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
       }
     },
-    [query, pageSize],
+    [query, firstPageSize, pageSize],
   );
 
   useEffect(() => {
