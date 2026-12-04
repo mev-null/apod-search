@@ -3,7 +3,6 @@ from typing import Annotated
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import declarative_base
 
 from apod_search.config import settings
 
@@ -15,9 +14,6 @@ async_session = async_sessionmaker(
     autoflush=False,
     expire_on_commit=False,  # keep ORM objects usable after commit
 )
-
-# Base class for SQLAlchemy ORM models.
-Base = declarative_base()
 
 
 async def get_async_db() -> AsyncIterator[AsyncSession]:

@@ -8,7 +8,7 @@ Search NASA's [Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix
 in plain language — *"a spiral galaxy seen face-on"*, *"aurora over a frozen lake"* — and get
 the pictures whose descriptions mean that, not just the ones that contain those words.
 
-FastAPI · SQLModel · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
+FastAPI · SQLAlchemy 2.0 · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
 
 ```bash
 curl -s localhost:8000/search \
@@ -50,7 +50,7 @@ flowchart LR
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
-3. **Schema** — SQLModel models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
+3. **Schema** — SQLAlchemy 2.0 declarative models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
    Migrations run automatically when the container starts.
 
 ## Quick start
@@ -125,7 +125,8 @@ Docker image.
 │   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
 │   ├── database.py        async engine + session dependency (asyncpg)
 │   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
-│   ├── models.py          SQLModel: AstronomyPicture (published_on unique, embedding vector(384), timestamptz)
+│   ├── domain/            entities and business rules: plain dataclasses, standard library only
+│   ├── adapters/orm.py    SQLAlchemy table AstronomyPictureRecord (published_on unique, vector(384))
 │   ├── schemas.py         request/response models (Pydantic v2)
 │   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
 │   ├── routers/           search.py, pictures.py, health.py

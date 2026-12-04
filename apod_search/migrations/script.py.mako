@@ -9,7 +9,6 @@ from collections.abc import Sequence
 
 from alembic import op
 import sqlalchemy as sa
-import sqlmodel
 import pgvector
 ${imports if imports else ""}
 

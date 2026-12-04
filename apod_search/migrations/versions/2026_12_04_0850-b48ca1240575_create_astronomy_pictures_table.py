@@ -10,7 +10,6 @@ from collections.abc import Sequence
 
 import pgvector
 import sqlalchemy as sa
-import sqlmodel
 from alembic import op
 
 # revision identifiers, used by Alembic.
@@ -27,9 +26,9 @@ def upgrade() -> None:
     op.create_table(
         "astronomy_pictures",
         sa.Column("id", sa.Uuid(), nullable=False),
-        sa.Column("title", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
-        sa.Column("explanation", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
-        sa.Column("image_url", sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+        sa.Column("title", sa.String(), nullable=False),
+        sa.Column("explanation", sa.String(), nullable=False),
+        sa.Column("image_url", sa.String(), nullable=False),
         sa.Column("published_on", sa.Date(), nullable=False),
         sa.Column("embedding", pgvector.sqlalchemy.vector.VECTOR(dim=384), nullable=False),
         sa.Column(
