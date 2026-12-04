@@ -41,3 +41,11 @@ def test_real_model_matches_configured_dimension() -> None:
     (vec,) = e.embed(["Saturn's rings in infrared"])
     assert e.dim == settings.EMBEDDING_DIM == len(vec) == 384
     assert _norm(vec) == pytest.approx(1.0, abs=1e-3)
+
+
+def test_unloadable_model_raises_embedding_unavailable() -> None:
+    from apod_search.adapters.embeddings import FastEmbedEmbedder
+    from apod_search.service_layer.errors import EmbeddingUnavailableError
+
+    with pytest.raises(EmbeddingUnavailableError):
+        FastEmbedEmbedder("no-such-org/no-such-model")
