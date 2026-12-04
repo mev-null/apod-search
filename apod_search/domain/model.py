@@ -16,6 +16,11 @@ class PictureDraft:
     explanation: str
     image_url: str
 
+    @property
+    def searchable_text(self) -> str:
+        """The text the picture is found by: its title, then its explanation."""
+        return f"{self.title}\n\n{self.explanation}"
+
 
 @dataclass
 class AstronomyPicture:

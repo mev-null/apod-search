@@ -19,7 +19,7 @@ async def upsert_pictures(
     drafts = keep_latest_per_day(drafts)
     if not drafts:
         return []
-    embeddings = await embedder.embed([d.explanation for d in drafts])
+    embeddings = await embedder.embed_documents([d.searchable_text for d in drafts])
     pictures = [
         AstronomyPicture(
             id=uuid4(),
@@ -54,7 +54,7 @@ async def search_pictures(
     query: str, limit: int, offset: int, uow: UnitOfWork, embedder: Embedder
 ) -> list[SearchHit]:
     """Up to ``limit`` pictures nearest to ``query``, highest score first, skipping ``offset``."""
-    (embedding,) = await embedder.embed([query])
+    embedding = await embedder.embed_query(query)
     async with uow:
         nearest = await uow.pictures.search(embedding, limit, offset)
     return [SearchHit.from_distance(picture, distance) for picture, distance in nearest]

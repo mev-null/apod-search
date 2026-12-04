@@ -49,7 +49,7 @@ flowchart LR
 ```
 
 1. **Ingest** — the ingest command pages through the APOD Basic JSON API for a date range, keeps
-   `media_type == "image"`, turns each HTML `explanation` into plain text, embeds it, and upserts on `published_on` (APOD publishes one picture per day, so the
+   `media_type == "image"`, turns each HTML `explanation` into plain text, embeds the title followed by it, and upserts on `published_on` (APOD publishes one picture per day, so the
    publication date is the natural key; re-running the ingest never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance

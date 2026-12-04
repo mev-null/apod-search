@@ -21,9 +21,9 @@ class RecordingEmbedder(FakeEmbedder):
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         self.calls.append(list(texts))
-        return await super().embed(texts)
+        return await super().embed_documents(texts)
 
 
 def draft(day: int, title: str, explanation: str | None = None) -> PictureDraft:
@@ -52,7 +52,7 @@ async def test_upsert_resolves_same_day_duplicates_and_commits() -> None:
         [draft(1, "first"), draft(2, "other"), draft(1, "second")], uow, embedder
     )
     assert [p.title for p in result] == ["second", "other"]
-    assert embedder.calls == [["second explanation", "other explanation"]]
+    assert embedder.calls == [["second\n\nsecond explanation", "other\n\nother explanation"]]
     assert uow.commits == 1
     assert {p.title for p in uow.pictures.rows.values()} == {"second", "other"}
 

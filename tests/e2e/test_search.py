@@ -1,6 +1,6 @@
 """GET /v1/pictures:search (AIP-136 custom method) — ranking and paging contract.
 
-Pictures are embedded from their ``explanation``; with the deterministic FakeEmbedder an exact
+Pictures are embedded from their title and explanation; with the deterministic FakeEmbedder an exact
 text match has cosine distance 0 (score 1.0) and unrelated texts sit near 0.
 """
 
@@ -25,7 +25,7 @@ async def seeded(client: AsyncClient, seed: Seed) -> AsyncClient:
 
 
 async def test_exact_match_ranks_first_with_score_one(seeded: AsyncClient) -> None:
-    r = await seeded.get(SEARCH, params={"query": DOCS[1].explanation})
+    r = await seeded.get(SEARCH, params={"query": DOCS[1].searchable_text})
     assert r.status_code == 200, r.text
     body = r.json()
     assert set(body) == {"results", "nextPageToken"}

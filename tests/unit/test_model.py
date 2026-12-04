@@ -49,3 +49,13 @@ def test_search_hit_score_is_one_minus_cosine_distance(distance: float, score: f
     hit = SearchHit.from_distance(picture, distance)
     assert hit.picture is picture
     assert hit.score == pytest.approx(score)
+
+
+def test_searchable_text_is_the_title_then_the_explanation() -> None:
+    draft = PictureDraft(
+        published_on=date(2025, 1, 1),
+        title="Saturn's Rings",
+        explanation="Saturn's rings in infrared.",
+        image_url="https://example.invalid/s.jpg",
+    )
+    assert draft.searchable_text == "Saturn's Rings\n\nSaturn's rings in infrared."

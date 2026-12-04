@@ -51,8 +51,12 @@ class Embedder(Protocol):
     @property
     def dimension(self) -> int: ...
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        """One unit-length vector per text, in order."""
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        """One unit-length vector per document to be searched, in order."""
+        ...
+
+    async def embed_query(self, text: str) -> list[float]:
+        """The unit-length vector of a search query."""
         ...
 
 

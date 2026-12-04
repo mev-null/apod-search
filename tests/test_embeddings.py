@@ -24,7 +24,8 @@ def test_normalize_returns_unit_vector() -> None:
 
 async def test_fake_embedder_is_deterministic_and_normalised() -> None:
     e = FakeEmbedder()
-    a1, a2, b = await e.embed(["Spiral Galaxy", "spiral   galaxy", "aurora"])
+    a1, a2, b = await e.embed_documents(["Spiral Galaxy", "spiral   galaxy", "aurora"])
+    assert await e.embed_query("spiral galaxy") == a1
     assert a1 == a2
     assert len(a1) == DIM
     assert _norm(a1) == pytest.approx(1.0)
@@ -38,9 +39,11 @@ async def test_real_model_matches_configured_dimension() -> None:
     from apod_search.config import settings
 
     e = FastEmbedEmbedder(settings.EMBEDDING_MODEL)
-    (vec,) = await e.embed(["Saturn's rings in infrared"])
-    assert e.dimension == settings.EMBEDDING_DIM == len(vec) == 384
-    assert _norm(vec) == pytest.approx(1.0, abs=1e-3)
+    (doc,) = await e.embed_documents(["Saturn's Rings\n\nSaturn's rings photographed in infrared"])
+    query = await e.embed_query("rings of Saturn")
+    assert e.dimension == settings.EMBEDDING_DIM == len(doc) == len(query) == 384
+    assert _norm(doc) == pytest.approx(1.0, abs=1e-3)
+    assert _norm(query) == pytest.approx(1.0, abs=1e-3)
 
 
 def test_unloadable_model_raises_embedding_unavailable() -> None:
