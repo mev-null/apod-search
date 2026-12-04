@@ -31,6 +31,8 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+          # The Python of the image (Dockerfile); otherwise uv picks the runner's newest.
+          python-version: "3.12"
 
       - name: Install
         run: uv sync --group dev
