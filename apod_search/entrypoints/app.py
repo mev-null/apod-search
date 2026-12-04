@@ -2,11 +2,23 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.utils import get_openapi
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apod_search.config import settings
+from apod_search.domain.errors import DomainError
 from apod_search.entrypoints.dependencies import get_embedder
+from apod_search.entrypoints.errors import (
+    handle_app_error,
+    handle_http_exception,
+    handle_unexpected_error,
+    handle_validation_error,
+    move_problems_to_problem_json,
+)
 from apod_search.entrypoints.routers import health, pictures, search
+from apod_search.service_layer.errors import DependencyUnavailableError
 
 openapi_tags = [
     {"name": "search", "description": "意味の近い APOD の写真を検索する"},
@@ -55,3 +67,28 @@ def read_root():
 app.include_router(search.router)
 app.include_router(pictures.router)
 app.include_router(health.router)
+
+# Every error response is application/problem+json (see entrypoints/errors.py).
+app.add_exception_handler(DomainError, handle_app_error)
+app.add_exception_handler(DependencyUnavailableError, handle_app_error)
+app.add_exception_handler(RequestValidationError, handle_validation_error)
+app.add_exception_handler(StarletteHTTPException, handle_http_exception)
+app.add_exception_handler(Exception, handle_unexpected_error)
+
+
+def openapi() -> dict[str, object]:
+    """The generated schema, with error bodies under the media type actually sent."""
+    if app.openapi_schema is None:
+        schema = get_openapi(
+            title=app.title,
+            version=app.version,
+            description=app.description,
+            routes=app.routes,
+            tags=app.openapi_tags,
+        )
+        move_problems_to_problem_json(schema)
+        app.openapi_schema = schema
+    return app.openapi_schema
+
+
+app.openapi = openapi

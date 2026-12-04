@@ -1,12 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
-from apod_search.domain.errors import PictureNotFoundError
 from apod_search.domain.model import PictureDraft
 from apod_search.entrypoints import schemas
 from apod_search.entrypoints.dependencies import EmbedderDep, UnitOfWorkDep, require_api_key
+from apod_search.entrypoints.errors import problem_responses
 from apod_search.service_layer import services
 
 router = APIRouter(prefix="/pictures", tags=["pictures"])
@@ -17,6 +17,7 @@ router = APIRouter(prefix="/pictures", tags=["pictures"])
     response_model=list[schemas.PictureRead],
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_api_key)],
+    responses=problem_responses(401, 422, 503),
 )
 async def upsert_pictures(
     pictures: list[schemas.PictureCreate], uow: UnitOfWorkDep, embedder: EmbedderDep
@@ -38,7 +39,7 @@ async def upsert_pictures(
     return await services.ingest_pictures(drafts, uow, embedder)
 
 
-@router.get("", response_model=list[schemas.PictureRead])
+@router.get("", response_model=list[schemas.PictureRead], responses=problem_responses(422, 503))
 async def list_pictures(
     uow: UnitOfWorkDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
@@ -51,22 +52,18 @@ async def list_pictures(
 @router.get(
     "/{picture_id}",
     response_model=schemas.PictureRead,
+    responses=problem_responses(404, 422, 503),
 )
 async def get_picture(picture_id: UUID, uow: UnitOfWorkDep):
-    try:
-        return await services.get_picture(picture_id, uow)
-    except PictureNotFoundError as e:  # interim: an exception handler takes this over
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="picture not found") from e
+    return await services.get_picture(picture_id, uow)
 
 
 @router.delete(
     "/{picture_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_api_key)],
+    responses=problem_responses(401, 404, 422, 503),
 )
 async def delete_picture(picture_id: UUID, uow: UnitOfWorkDep) -> Response:
-    try:
-        await services.delete_picture(picture_id, uow)
-    except PictureNotFoundError as e:  # interim: an exception handler takes this over
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="picture not found") from e
+    await services.delete_picture(picture_id, uow)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

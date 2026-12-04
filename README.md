@@ -88,6 +88,11 @@ Write endpoints (`POST /pictures`, `DELETE /pictures/{picture_id}`) require the 
 is set in the environment; leave it empty for local use. Invalid input is a `422` with field
 errors, never a `500`.
 
+Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a
+stable `code` to branch on: `validation_error`, `unauthorized`, `picture_not_found`, `not_found`,
+`method_not_allowed`, `bad_request`, `storage_unavailable` / `embedding_unavailable` (`503` with
+`Retry-After`) and `internal_error`. `/docs` lists the errors of each route.
+
 ## Development
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, make. `make` alone lists
