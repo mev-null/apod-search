@@ -8,6 +8,7 @@ from uuid import UUID
 
 from apod_search.domain.model import (
     AstronomyPicture,
+    EmbeddedPicture,
     EmbeddingMetadata,
     PictureDraft,
     SearchPosition,
@@ -15,7 +16,7 @@ from apod_search.domain.model import (
 
 
 class PictureRepository(Protocol):
-    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[EmbeddedPicture]) -> list[AstronomyPicture]:
         """Insert or update keyed on ``published_on``; an existing row keeps its ``id``."""
         ...
 

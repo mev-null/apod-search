@@ -1,7 +1,6 @@
 """Use cases. They see the outside world only through the ports and own the transaction."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import replace
 from datetime import date
 from uuid import UUID, uuid4
 
@@ -9,6 +8,7 @@ from apod_search.domain.errors import PictureNotFoundError
 from apod_search.domain.model import (
     SEARCHABLE_TEXT_VERSION,
     AstronomyPicture,
+    EmbeddedPicture,
     EmbeddingMetadata,
     PictureDraft,
     SearchHit,
@@ -83,7 +83,7 @@ async def reembed_pictures(
         while batch := await uow.pictures.list(REEMBED_BATCH_SIZE, before):
             embeddings = await embedder.embed_documents([p.searchable_text for p in batch])
             await uow.pictures.upsert(
-                [replace(p, embedding=e) for p, e in zip(batch, embeddings, strict=True)]
+                [EmbeddedPicture(p, e) for p, e in zip(batch, embeddings, strict=True)]
             )
             count += len(batch)
             before = batch[-1].published_on
@@ -108,13 +108,15 @@ async def upsert_pictures(
         return []
     embeddings = await embedder.embed_documents([d.searchable_text for d in drafts])
     pictures = [
-        AstronomyPicture(
-            id=uuid4(),
-            published_on=d.published_on,
-            title=d.title,
-            explanation=d.explanation,
-            image_url=d.image_url,
-            embedding=embedding,
+        EmbeddedPicture(
+            AstronomyPicture(
+                id=uuid4(),
+                published_on=d.published_on,
+                title=d.title,
+                explanation=d.explanation,
+                image_url=d.image_url,
+            ),
+            embedding,
         )
         for d, embedding in zip(drafts, embeddings, strict=True)
     ]

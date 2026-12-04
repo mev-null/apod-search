@@ -37,11 +37,18 @@ class AstronomyPicture:
     title: str
     explanation: str
     image_url: str
-    embedding: list[float]
 
     @property
     def searchable_text(self) -> str:
         return searchable_text(self.title, self.explanation)
+
+
+@dataclass(frozen=True)
+class EmbeddedPicture:
+    """A picture with the vector it is found by in a search."""
+
+    picture: AstronomyPicture
+    embedding: list[float]
 
 
 @dataclass(frozen=True)

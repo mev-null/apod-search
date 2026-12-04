@@ -14,6 +14,7 @@ from uuid import UUID
 
 from apod_search.domain.model import (
     AstronomyPicture,
+    EmbeddedPicture,
     EmbeddingMetadata,
     PictureDraft,
     SearchPosition,
@@ -22,13 +23,15 @@ from apod_search.service_layer.errors import PictureSourceUnavailableError
 
 
 class FakePictureRepository:
+    """Keeps each picture with its vector, as the table does."""
+
     def __init__(
         self,
-        pictures: Sequence[AstronomyPicture] = (),
+        pictures: Sequence[EmbeddedPicture] = (),
         fail_with: Exception | None = None,
         dimension: int = 384,
     ):
-        self.rows: dict[UUID, AstronomyPicture] = {p.id: p for p in pictures}
+        self.rows: dict[UUID, EmbeddedPicture] = {p.picture.id: p for p in pictures}
         self.fail_with = fail_with
         self.dimension = dimension
 
@@ -40,17 +43,19 @@ class FakePictureRepository:
         self._maybe_fail()
         return self.dimension
 
-    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[EmbeddedPicture]) -> list[AstronomyPicture]:
         self._maybe_fail()
-        if len({p.published_on for p in pictures}) != len(pictures):
+        if len({p.picture.published_on for p in pictures}) != len(pictures):
             raise ValueError("published_on must be unique within one upsert")
-        by_day = {p.published_on: p for p in self.rows.values()}
+        by_day = {row.picture.published_on: row.picture for row in self.rows.values()}
         stored = []
-        for picture in pictures:
-            existing = by_day.get(picture.published_on)
-            row = picture if existing is None else replace(picture, id=existing.id)
-            self.rows[row.id] = row
-            stored.append(row)
+        for embedded in pictures:
+            existing = by_day.get(embedded.picture.published_on)
+            picture = embedded.picture
+            if existing is not None:
+                picture = replace(picture, id=existing.id)
+            self.rows[picture.id] = EmbeddedPicture(picture, embedded.embedding)
+            stored.append(picture)
         return stored
 
     async def search(
@@ -58,7 +63,7 @@ class FakePictureRepository:
     ) -> list[tuple[AstronomyPicture, float]]:
         self._maybe_fail()
         scored = sorted(
-            ((p, _cosine_distance(p.embedding, embedding)) for p in self.rows.values()),
+            ((r.picture, _cosine_distance(r.embedding, embedding)) for r in self.rows.values()),
             key=lambda pair: (pair[1], pair[0].id),
         )
         if after is not None:
@@ -67,12 +72,14 @@ class FakePictureRepository:
 
     async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
         self._maybe_fail()
-        rows = [p for p in self.rows.values() if before is None or p.published_on < before]
-        return sorted(rows, key=lambda p: p.published_on, reverse=True)[:limit]
+        pictures = [r.picture for r in self.rows.values()]
+        pictures = [p for p in pictures if before is None or p.published_on < before]
+        return sorted(pictures, key=lambda p: p.published_on, reverse=True)[:limit]
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None:
         self._maybe_fail()
-        return self.rows.get(picture_id)
+        row = self.rows.get(picture_id)
+        return None if row is None else row.picture
 
     def _maybe_fail(self) -> None:
         if self.fail_with is not None:
@@ -102,7 +109,7 @@ class FakeUnitOfWork:
         self._embedding_metadata = FakeEmbeddingMetadataRepository(embedding_metadata)
         self.commits = 0
         self.rollbacks = 0
-        self._snapshot: tuple[dict[UUID, AstronomyPicture], EmbeddingMetadata | None] = ({}, None)
+        self._snapshot: tuple[dict[UUID, EmbeddedPicture], EmbeddingMetadata | None] = ({}, None)
         self._committed = False
 
     @property

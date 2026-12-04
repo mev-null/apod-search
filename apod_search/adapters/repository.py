@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from apod_search.adapters.database import storage_errors
 from apod_search.adapters.orm import AstronomyPictureRecord, EmbeddingMetadataRecord
-from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, SearchPosition
+from apod_search.domain.model import (
+    AstronomyPicture,
+    EmbeddedPicture,
+    EmbeddingMetadata,
+    SearchPosition,
+)
 
 Record = AstronomyPictureRecord
 
@@ -21,7 +26,7 @@ class SqlAlchemyPictureRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[EmbeddedPicture]) -> list[AstronomyPicture]:
         """One ``INSERT ... ON CONFLICT (published_on) DO UPDATE``; existing rows keep their id.
 
         ``published_on`` must be unique within ``pictures``: PostgreSQL cannot update the same
@@ -29,7 +34,7 @@ class SqlAlchemyPictureRepository:
         """
         if not pictures:
             return []
-        if len({p.published_on for p in pictures}) != len(pictures):
+        if len({p.picture.published_on for p in pictures}) != len(pictures):
             raise ValueError("published_on must be unique within one upsert")
 
         stmt = insert(Record).values([_to_record_values(p) for p in pictures])
@@ -42,13 +47,10 @@ class SqlAlchemyPictureRepository:
                 "embedding": stmt.excluded.embedding,
                 "updated_at": func.now(),
             },
-        ).returning(Record)
+        ).returning(*_PICTURE_COLUMNS)
         with storage_errors():
-            result = await self._session.scalars(
-                stmt, execution_options={"populate_existing": True}
-            )
-            records = result.all()
-        return [_to_entity(r) for r in records]
+            rows = (await self._session.execute(stmt)).all()
+        return [AstronomyPicture(**row._asdict()) for row in rows]
 
     async def search(
         self, embedding: Sequence[float], limit: int, after: SearchPosition | None
@@ -120,6 +122,16 @@ class SqlAlchemyEmbeddingMetadataRepository:
             await self._session.execute(stmt)
 
 
+# The columns of an AstronomyPicture: everything but the vector.
+_PICTURE_COLUMNS = (
+    Record.id,
+    Record.published_on,
+    Record.title,
+    Record.explanation,
+    Record.image_url,
+)
+
+
 def _to_entity(record: AstronomyPictureRecord) -> AstronomyPicture:
     return AstronomyPicture(
         id=record.id,
@@ -127,17 +139,16 @@ def _to_entity(record: AstronomyPictureRecord) -> AstronomyPicture:
         title=record.title,
         explanation=record.explanation,
         image_url=record.image_url,
-        # pgvector returns a numpy array
-        embedding=[float(x) for x in record.embedding],
     )
 
 
-def _to_record_values(picture: AstronomyPicture) -> dict[str, object]:
+def _to_record_values(embedded: EmbeddedPicture) -> dict[str, object]:
+    picture = embedded.picture
     return {
         "id": picture.id,
         "published_on": picture.published_on,
         "title": picture.title,
         "explanation": picture.explanation,
         "image_url": picture.image_url,
-        "embedding": picture.embedding,
+        "embedding": embedded.embedding,
     }

@@ -24,7 +24,8 @@ class AstronomyPictureRecord(Base):
     explanation: Mapped[str]
     image_url: Mapped[str]
     published_on: Mapped[date] = mapped_column(unique=True, index=True)
-    embedding: Mapped[list[float]] = mapped_column(Vector(settings.EMBEDDING_DIM))
+    # Read only by the search's distance expression, never into an entity.
+    embedding: Mapped[list[float]] = mapped_column(Vector(settings.EMBEDDING_DIM), deferred=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

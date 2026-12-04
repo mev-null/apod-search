@@ -1,27 +1,33 @@
 """SqlAlchemyPictureRepository and SqlAlchemyUnitOfWork against PostgreSQL + pgvector."""
 
-from dataclasses import replace
 from datetime import date
 from uuid import uuid4
 
 import pytest
 
 from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
-from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, SearchPosition
+from apod_search.domain.model import (
+    AstronomyPicture,
+    EmbeddedPicture,
+    EmbeddingMetadata,
+    SearchPosition,
+)
 from tests.conftest import FakeEmbedder
 
 _embed = FakeEmbedder._one
 
 
-def picture(day: int, title: str, text: str | None = None) -> AstronomyPicture:
+def picture(day: int, title: str, text: str | None = None) -> EmbeddedPicture:
     text = text or f"{title} explanation"
-    return AstronomyPicture(
-        id=uuid4(),
-        published_on=date(2025, 1, day),
-        title=title,
-        explanation=text,
-        image_url=f"https://example.invalid/{day}.jpg",
-        embedding=_embed(text),
+    return EmbeddedPicture(
+        AstronomyPicture(
+            id=uuid4(),
+            published_on=date(2025, 1, day),
+            title=title,
+            explanation=text,
+            image_url=f"https://example.invalid/{day}.jpg",
+        ),
+        _embed(text),
     )
 
 
@@ -31,17 +37,12 @@ async def test_upsert_inserts_and_converts_round_trip(uow: SqlAlchemyUnitOfWork)
         (stored,) = await uow.pictures.upsert([original])
         await uow.commit()
     async with uow:
-        fetched = await uow.pictures.get(original.id)
-    assert stored.id == original.id
-    assert fetched is not None
-    assert (fetched.published_on, fetched.title, fetched.explanation, fetched.image_url) == (
-        original.published_on,
-        original.title,
-        original.explanation,
-        original.image_url,
-    )
-    assert isinstance(fetched.embedding, list)
-    assert fetched.embedding == pytest.approx(original.embedding, abs=1e-6)
+        fetched = await uow.pictures.get(original.picture.id)
+        ((found, distance),) = await uow.pictures.search(original.embedding, limit=1, after=None)
+    assert stored == original.picture
+    assert fetched == original.picture
+    assert found == original.picture
+    assert distance == pytest.approx(0.0, abs=1e-5)
 
 
 async def test_upsert_on_same_day_updates_and_keeps_id(uow: SqlAlchemyUnitOfWork) -> None:
@@ -54,8 +55,8 @@ async def test_upsert_on_same_day_updates_and_keeps_id(uow: SqlAlchemyUnitOfWork
         await uow.commit()
     async with uow:
         pictures = await uow.pictures.list(limit=10, before=None)
-    assert updated.id == first.id
-    assert [(p.id, p.title) for p in pictures] == [(first.id, "new")]
+    assert updated.id == first.picture.id
+    assert [(p.id, p.title) for p in pictures] == [(first.picture.id, "new")]
 
 
 async def test_upsert_rejects_duplicate_days_in_one_call(uow: SqlAlchemyUnitOfWork) -> None:
@@ -133,12 +134,12 @@ async def test_upsert_of_a_stored_picture_replaces_its_vector(uow: SqlAlchemyUni
         (original,) = await uow.pictures.upsert([picture(1, "a", "old text")])
         await uow.commit()
     async with uow:
-        await uow.pictures.upsert([replace(original, embedding=_embed("new text"))])
+        await uow.pictures.upsert([EmbeddedPicture(original, _embed("new text"))])
         await uow.commit()
     async with uow:
-        fetched = await uow.pictures.get(original.id)
-    assert fetched is not None
-    assert fetched.embedding == pytest.approx(_embed("new text"), abs=1e-6)
+        ((found, distance),) = await uow.pictures.search(_embed("new text"), limit=1, after=None)
+    assert found.id == original.id
+    assert distance == pytest.approx(0.0, abs=1e-5)
 
 
 async def test_embedding_metadata_is_saved_once_and_replaced(uow: SqlAlchemyUnitOfWork) -> None:
