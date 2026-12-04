@@ -3,8 +3,8 @@
 Fetches a date range from the APOD API in one request, keeps the images and POSTs them to
 ``/pictures`` in batches (upsert on ``published_on``, so re-running is safe)::
 
-    python -m apod_search.scripts.load_data --days 30
-    python -m apod_search.scripts.load_data --start 2025-01-01 --end 2025-01-31
+    python -m loader.load_data --days 30
+    python -m loader.load_data --start 2025-01-01 --end 2025-01-31
 
 Exit code is 1 when the fetch or any batch fails.
 """
@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import httpx
 from pydantic import TypeAdapter, ValidationError
 
-from apod_search.config import settings
+from loader.config import settings
 
 log = logging.getLogger("load_data")
 
@@ -56,7 +56,7 @@ _apod_response = TypeAdapter(list[ApodEntry])
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="python -m apod_search.scripts.load_data", description=__doc__.split("\n\n")[0]
+        prog="python -m loader.load_data", description=__doc__.split("\n\n")[0]
     )
     parser.add_argument(
         "--days", type=int, help="load the last N days, today included (default 30)"

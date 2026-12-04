@@ -32,7 +32,7 @@ curl -s localhost:8000/search \
 
 ```mermaid
 flowchart LR
-    subgraph ingest["Ingest (apod_search/scripts/load_data.py)"]
+    subgraph ingest["Ingest (loader/load_data.py)"]
         NASA["NASA APOD API<br/>start_date … end_date"] -->|images only| POST["POST /pictures"]
     end
     subgraph api["FastAPI (apod_search/)"]
@@ -63,7 +63,7 @@ docker compose up -d --build         # db (pgvector) + app; migrations run on bo
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
 # Load the last 30 days of pictures (DEMO_KEY is fine for this — it is one request)
-docker compose exec app python -m apod_search.scripts.load_data --days 30
+docker compose exec app python -m loader.load_data --days 30
 
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 ```
@@ -122,15 +122,17 @@ Docker image.
 .
 ├── apod_search/
 │   ├── main.py            FastAPI app, lifespan (model warm-up + dimension check), routers
-│   ├── config.py          pydantic-settings: DB URLs, NASA_API_KEY, API_KEY, EMBEDDING_*
+│   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
 │   ├── database.py        async engine + session dependency (asyncpg)
 │   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
 │   ├── models.py          SQLModel: AstronomyPicture (published_on unique, embedding vector(384), timestamptz)
 │   ├── schemas.py         request/response models (Pydantic v2)
 │   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
 │   ├── routers/           search.py, pictures.py, health.py
-│   ├── migrations/        Alembic (baseline creates the extension, table and HNSW index)
-│   └── scripts/load_data.py   APOD → POST /pictures, range query, batching, retries
+│   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
+├── loader/                ingest CLI, a separate HTTP client of the API
+│   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
+│   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
 ├── tests/                 e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
