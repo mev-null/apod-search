@@ -69,7 +69,7 @@ async def run(start: date, end: date) -> int:
     try:
         embedder = await asyncio.to_thread(get_embedder)
         async with httpx.AsyncClient(timeout=60.0) as http:
-            source = ApodClient(http, settings.NASA_APOD_URL)
+            source = ApodClient(http, str(settings.NASA_APOD_URL))
             stored = await services.import_pictures(
                 start, end, source, get_unit_of_work(), embedder
             )
