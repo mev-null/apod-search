@@ -8,7 +8,7 @@ Search NASA's [Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix
 in plain language — *"a spiral galaxy seen face-on"*, *"aurora over a frozen lake"* — and get
 the pictures whose descriptions mean that, not just the ones that contain those words.
 
-FastAPI · SQLModel · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
+FastAPI · SQLAlchemy 2.0 · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
 
 ```bash
 curl -s localhost:8000/search \
@@ -50,7 +50,7 @@ flowchart LR
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
-3. **Schema** — SQLModel models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
+3. **Schema** — SQLAlchemy 2.0 declarative models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
    Migrations run automatically when the container starts.
 
 ## Quick start
@@ -100,7 +100,7 @@ make logs                            # follow the app logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
 make test-all                        # also the slow test: downloads the real model (~90 MB), checks 384-d
 make fmt                             # ruff format + auto-fix; `make lint` only checks
-make check                           # what CI runs: lint, alembic upgrade + check, tests
+make check                           # what CI runs: lint (ruff, pyright, import-linter), alembic upgrade + check, tests
 make revision m="describe change"    # autogenerate a migration, then review it
 make migrate                         # apply migrations to the local database
 make psql                            # psql inside the db container
@@ -125,7 +125,8 @@ Docker image.
 │   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
 │   ├── database.py        async engine + session dependency (asyncpg)
 │   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
-│   ├── models.py          SQLModel: AstronomyPicture (published_on unique, embedding vector(384), timestamptz)
+│   ├── domain/            entities and business rules: plain dataclasses, standard library only
+│   ├── adapters/orm.py    SQLAlchemy table AstronomyPictureRecord (published_on unique, vector(384))
 │   ├── schemas.py         request/response models (Pydantic v2)
 │   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
 │   ├── routers/           search.py, pictures.py, health.py
@@ -133,7 +134,7 @@ Docker image.
 ├── loader/                ingest CLI, a separate HTTP client of the API
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
 │   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
-├── tests/                 e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
+├── tests/                 unit/ (no database); e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root

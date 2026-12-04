@@ -7,7 +7,7 @@ text match has cosine distance 0 (score 1.0) and unrelated texts sit near 0.
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import picture
+from tests.e2e.conftest import picture
 
 DOCS = [
     picture("2025-01-01", "Galaxy", "A spiral galaxy seen face-on with bright blue arms"),

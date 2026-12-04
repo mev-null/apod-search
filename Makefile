@@ -42,9 +42,11 @@ test: db ## Run the test suite without the slow model test
 test-all: db ## Run every test, including the real-model download
 	uv run pytest
 
-lint: ## ruff format check + lint (as in CI)
+lint: ## ruff format check + lint, pyright, import contracts (as in CI)
 	uv run ruff format --check apod_search loader tests
 	uv run ruff check apod_search loader tests
+	uv run pyright
+	uv run lint-imports
 
 fmt: ## Format and auto-fix with ruff
 	uv run ruff format apod_search loader tests

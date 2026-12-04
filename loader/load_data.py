@@ -56,7 +56,7 @@ _apod_response = TypeAdapter(list[ApodEntry])
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="python -m loader.load_data", description=__doc__.split("\n\n")[0]
+        prog="python -m loader.load_data", description=(__doc__ or "").split("\n\n")[0]
     )
     parser.add_argument(
         "--days", type=int, help="load the last N days, today included (default 30)"
