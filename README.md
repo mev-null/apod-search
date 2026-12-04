@@ -40,7 +40,7 @@ flowchart LR
         NASA["NASA APOD Basic JSON API<br/>date_from … date_to, 25 per page"] -->|images only| IMP["import_pictures"]
     end
     subgraph api["FastAPI (apod_search/)"]
-        IMP --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
+        IMP --> EMB["fastembed<br/>bge-small-en-v1.5 · 384-d · L2-normalised"]
         Q["GET /v1/pictures:search?query"] --> EMB
         EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
         EMB -->|"ORDER BY embedding <=> q LIMIT n"| PG
@@ -49,10 +49,10 @@ flowchart LR
 ```
 
 1. **Ingest** — the ingest command pages through the APOD Basic JSON API for a date range, keeps
-   `media_type == "image"`, turns each HTML `explanation` into plain text, embeds it, and upserts on `published_on` (APOD publishes one picture per day, so the
+   `media_type == "image"`, turns each HTML `explanation` into plain text, embeds the title followed by it, and upserts on `published_on` (APOD publishes one picture per day, so the
    publication date is the natural key; re-running the ingest never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
-   paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
+   paths, so read and write can never drift), prefixed with BGE's query instruction, then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
 3. **Schema** — SQLAlchemy 2.0 declarative models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
    Migrations run automatically when the container starts.
@@ -117,7 +117,7 @@ uv sync --group dev                  # dev dependencies
 make dev                             # app with ./apod_search mounted and uvicorn --reload (+ db)
 make logs                            # follow the app logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
-make test-all                        # also the slow test: downloads the real model (~90 MB), checks 384-d
+make test-all                        # also the slow test: downloads the real model (~70 MB), checks 384-d
 make fmt                             # ruff format + auto-fix; `make lint` only checks
 make check                           # what CI runs: lint (ruff, pyright, import-linter), alembic upgrade + check, tests
 make revision m="describe change"    # autogenerate a migration, then review it
@@ -186,7 +186,7 @@ Docker image.
 ## Design notes
 
 - **Why fastembed** — the original build used `sentence-transformers` (PyTorch, >1 GB image);
-  fastembed runs the same `all-MiniLM-L6-v2` weights on ONNX Runtime in ~90 MB with no API key,
+  fastembed runs `BAAI/bge-small-en-v1.5` on ONNX Runtime in ~70 MB with no API key,
   which keeps "anyone can `docker compose up`" true. The dimension (384) is asserted at start-up
   against the DB column so the model cannot be swapped without a migration.
 - **Cosine + HNSW** — embeddings are L2-normalised on write, the query uses `<=>`

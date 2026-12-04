@@ -31,7 +31,10 @@ class Settings(BaseSettings):
     # APOD Basic JSON API, the source the ingest command reads; it needs no API key.
     NASA_APOD_URL: HttpUrl = HttpUrl("https://science.nasa.gov/wp-json/wp/v2/apod-basic")
 
-    EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
+    EMBEDDING_MODEL: str = "BAAI/bge-small-en-v1.5"
+    # Prepended to search queries, not to documents: BGE's instruction for short queries
+    # that retrieve longer passages.
+    EMBEDDING_QUERY_PREFIX: str = "Represent this sentence for searching relevant passages: "
     EMBEDDING_DIM: int = 384
 
     # True makes SQLAlchemy echo every statement, embedding vectors included: development only.

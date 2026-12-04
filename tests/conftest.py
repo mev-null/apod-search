@@ -50,8 +50,11 @@ class FakeEmbedder:
 
     dimension = DIM
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         return [self._one(t) for t in texts]
+
+    async def embed_query(self, text: str) -> list[float]:
+        return self._one(text)
 
     @staticmethod
     def _one(text_: str) -> list[float]:

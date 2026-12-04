@@ -10,7 +10,7 @@ RUN uv sync --frozen --no-dev
 
 # Bake the embedding model into the image so that containers start without downloading it.
 # Keep the default in step with EMBEDDING_MODEL in apod_search/config.py.
-ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+ARG EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
 ENV FASTEMBED_CACHE_PATH=/opt/fastembed
 # The non-root runtime user only reads the cache; some cache files are written owner-only.
 RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; TextEmbedding(model_name=os.environ['EMBEDDING_MODEL'])" \

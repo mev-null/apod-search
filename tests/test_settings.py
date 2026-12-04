@@ -18,7 +18,7 @@ def make_settings():
 def test_defaults(make_settings) -> None:
     s = make_settings()
     assert s.EMBEDDING_DIM == 384
-    assert s.EMBEDDING_MODEL == "sentence-transformers/all-MiniLM-L6-v2"
+    assert s.EMBEDDING_MODEL == "BAAI/bge-small-en-v1.5"
     assert s.DEBUG is False
 
 

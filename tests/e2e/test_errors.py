@@ -27,7 +27,10 @@ class FailingEmbedder:
     def __init__(self, error: Exception) -> None:
         self.error = error
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        raise self.error
+
+    async def embed_query(self, text: str) -> list[float]:
         raise self.error
 
 

@@ -21,7 +21,7 @@ def normalize(vec: list[float]) -> list[float]:
 class FastEmbedEmbedder:
     """Constructing it loads the model, downloading it (~90 MB) on first use."""
 
-    def __init__(self, model_name: str) -> None:
+    def __init__(self, model_name: str, query_prefix: str = "") -> None:
         from fastembed import TextEmbedding  # deferred: importing onnxruntime is slow
 
         try:
@@ -29,16 +29,25 @@ class FastEmbedEmbedder:
         except Exception as e:
             raise EmbeddingUnavailableError(f"cannot load embedding model {model_name!r}") from e
         self.model_name = model_name
+        self._query_prefix = query_prefix
         self._dimension: int = self._model.embedding_size
 
     @property
     def dimension(self) -> int:
         return self._dimension
 
-    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+    async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
+        return await self._embed(list(texts))
+
+    async def embed_query(self, text: str) -> list[float]:
+        """Prepends the model's query instruction, as asymmetric retrieval models expect."""
+        (vector,) = await self._embed([self._query_prefix + text])
+        return vector
+
+    async def _embed(self, texts: list[str]) -> list[list[float]]:
         """Runs the CPU-bound model in a worker thread so the event loop stays free."""
         try:
-            return await asyncio.to_thread(self._embed_sync, list(texts))
+            return await asyncio.to_thread(self._embed_sync, texts)
         except Exception as e:
             raise EmbeddingUnavailableError("embedding failed") from e
 
