@@ -1,8 +1,4 @@
-"""Ports: what the service layer needs from the outside world, declared as Protocols.
-
-Adapters conform structurally (they do not inherit from these classes); pyright checks the
-conformance wherever an adapter is used as a port.
-"""
+"""Ports: what the service layer needs from the outside world, declared as Protocols."""
 
 from collections.abc import Sequence
 from types import TracebackType

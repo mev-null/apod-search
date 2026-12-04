@@ -1,4 +1,4 @@
-"""Entities, values and business rules. Standard library only: no ORM, web or embedding code."""
+"""Entities, values and business rules of astronomy pictures."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -9,7 +9,7 @@ from uuid import UUID
 
 @dataclass(frozen=True)
 class PictureDraft:
-    """A picture to be ingested; it has neither an id nor an embedding yet."""
+    """The submitted fields of one picture to ingest."""
 
     published_on: date
     title: str

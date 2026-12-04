@@ -68,7 +68,7 @@ app.include_router(search.router)
 app.include_router(pictures.router)
 app.include_router(health.router)
 
-# Every error response is application/problem+json (see entrypoints/errors.py).
+# Register the exception handlers.
 app.add_exception_handler(DomainError, handle_app_error)
 app.add_exception_handler(DependencyUnavailableError, handle_app_error)
 app.add_exception_handler(RequestValidationError, handle_validation_error)

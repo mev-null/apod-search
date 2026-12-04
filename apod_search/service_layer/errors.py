@@ -1,4 +1,4 @@
-"""Failures of what the service layer depends on. Adapters raise them in place of library errors."""
+"""Failures of external dependencies."""
 
 
 class DependencyUnavailableError(Exception):

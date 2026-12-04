@@ -1,4 +1,4 @@
-"""Business failures. They carry no HTTP status or error code; entrypoints map them."""
+"""Business failures."""
 
 from uuid import UUID
 

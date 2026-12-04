@@ -17,7 +17,7 @@ from apod_search.service_layer.ports import Embedder, UnitOfWork
 
 
 def get_unit_of_work() -> UnitOfWork:
-    """One unit of work per request, not yet entered; the services open and close it."""
+    """A new unit of work for one request."""
     return SqlAlchemyUnitOfWork(session_factory)
 
 
