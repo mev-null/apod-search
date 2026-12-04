@@ -1,74 +1,82 @@
-from typing import List, Optional
+from collections.abc import Sequence
+from uuid import UUID, uuid4
 
-from pgvector.sqlalchemy import Vector
-from sqlalchemy import and_, select
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api import models, schemas
+from api import schemas
+from api.models import Apod
 
 
-async def create_item(db: AsyncSession, item: schemas.DataSave) -> models.Apod:
+async def upsert_items(
+    db: AsyncSession, items: Sequence[schemas.ApodIn], embeddings: Sequence[list[float]]
+) -> list[Apod]:
+    """Insert or update ``items`` keyed on ``date`` in one statement and one transaction.
+
+    An existing row keeps its ``id``; within one batch the last item for a date wins
+    (PostgreSQL cannot update the same row twice in one INSERT ... ON CONFLICT).
     """
-    save to database
-    """
-    # schemasのデータをmodelのインスタンスに
-    db_item = models.Apod(
-        title=item.title,
-        explanation=item.explanation,
-        url=item.url,
-        date=item.date,
-        embedding=item.embedding,
-    )
-    db.add(db_item)
+    rows_by_date = {
+        item.date: {
+            "id": uuid4(),
+            "title": item.title,
+            "explanation": item.explanation,
+            "url": item.url,
+            "date": item.date,
+            "embedding": embedding,
+        }
+        for item, embedding in zip(items, embeddings, strict=True)
+    }
+    if not rows_by_date:
+        return []
+
+    stmt = insert(Apod).values(list(rows_by_date.values()))
+    stmt = stmt.on_conflict_do_update(
+        index_elements=[Apod.date],
+        set_={
+            "title": stmt.excluded.title,
+            "explanation": stmt.excluded.explanation,
+            "url": stmt.excluded.url,
+            "embedding": stmt.excluded.embedding,
+            "updated_at": func.now(),
+        },
+    ).returning(Apod)
+
+    result = await db.scalars(stmt, execution_options={"populate_existing": True})
+    rows = list(result.all())
     await db.commit()
-    await db.refresh(db_item)
-    return db_item
+    return rows
 
 
-async def search_vector(
-    db: AsyncSession, query_embedding: List[float], limit: int
-) -> List[models.Apod]:
+async def search(
+    db: AsyncSession, query_embedding: list[float], limit: int
+) -> list[tuple[Apod, float]]:
+    """Nearest rows by cosine distance, with ``score = 1 - distance``.
+
+    ``cosine_distance`` (``<=>``) matches the ``vector_cosine_ops`` HNSW index.
     """
-    search items based on "cosine similarity"
-    """
-    # pgvectorのコサイン距離演算子 `<=>` を使用 (HNSW索引の vector_cosine_ops と一致させる)
-    # ORDER BYで昇順に並べ替える
-    stmt = (
-        select(models.Apod)
-        .order_by(models.Apod.embedding.cosine_distance(query_embedding))
-        .limit(limit)
-    )
-
-    # データベースでクエリを実行，データを取得
+    distance = Apod.embedding.cosine_distance(query_embedding)
+    stmt = select(Apod, (1 - distance).label("score")).order_by(distance).limit(limit)
     result = await db.execute(stmt)
-    items = result.scalars().all()
-
-    return items
+    return [(row, float(score)) for row, score in result.all()]
 
 
-async def delete_item_by_details(
-    db: AsyncSession, item_details: schemas.ItemToDelete
-) -> Optional[models.Apod]:
-    """
-    Find an item by title, date, and url, then delete it.
-    """
+async def list_items(db: AsyncSession, limit: int, offset: int) -> list[Apod]:
+    """Rows ordered newest ``date`` first."""
+    stmt = select(Apod).order_by(Apod.date.desc()).limit(limit).offset(offset)
+    return list((await db.scalars(stmt)).all())
 
-    # 削除対象のアイテムを検索
-    stmt = select(models.Apod).where(
-        and_(
-            models.Apod.title == item_details.title,
-            models.Apod.date == item_details.date,
-            models.Apod.url == item_details.url,
-        )
-    )
-    result = await db.execute(stmt)
-    item_to_delete = result.scalars().one_or_none()
 
-    # アイテムが見つかった場合のみ削除処理を実行
-    if item_to_delete:
-        await db.delete(item_to_delete)
-        await db.commit()
-        return item_to_delete
+async def get_item(db: AsyncSession, item_id: UUID) -> Apod | None:
+    return await db.get(Apod, item_id)
 
-    # 見つからなかった場合はNoneを返す
-    return None
+
+async def delete_item(db: AsyncSession, item_id: UUID) -> bool:
+    """Delete the row; ``False`` when it does not exist."""
+    item = await db.get(Apod, item_id)
+    if item is None:
+        return False
+    await db.delete(item)
+    await db.commit()
+    return True

@@ -1,39 +1,39 @@
 import datetime as dt
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class SearchQuery(BaseModel):
-    """Request"""
+    """Request body of POST /search."""
 
-    query: str
-    limit: int = 10
+    query: str = Field(min_length=1)
+    limit: int = Field(default=10, ge=1, le=100)
 
 
-class SearchResultItem(BaseModel):
-    """Response"""
+class ApodIn(BaseModel):
+    """One item of the POST /data request body; every field is required."""
+
+    title: str = Field(min_length=1)
+    explanation: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+    date: dt.date
+
+
+class ApodOut(BaseModel):
+    """A stored APOD entry."""
 
     # SQLAlchemy -> Pydantic
     model_config = ConfigDict(from_attributes=True)
 
-    title: str
-    date: dt.date
-    url: str
-
-
-class ItemToDelete(BaseModel):
-    """Request body for deleting an item"""
-
-    title: str
-    date: str
-    url: str
-
-
-class DataSave(BaseModel):
-    """データベースに保存するためのスキーマ"""
-
+    id: UUID
     title: str
     explanation: str
     url: str
     date: dt.date
-    embedding: list[float]
+
+
+class SearchResultItem(ApodOut):
+    """A search hit; ``score`` is the cosine similarity (1 - cosine distance)."""
+
+    score: float

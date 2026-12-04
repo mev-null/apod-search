@@ -40,12 +40,3 @@ class Apod(SQLModel, table=True):
             DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
         ),
     )
-
-
-class NasaApodInput(SQLModel):
-    """model class of json from APOD API"""
-
-    title: str | None = None
-    explanation: str | None = None
-    url: str | None = None
-    date: str | None = None

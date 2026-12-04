@@ -7,7 +7,9 @@ Both the write path (POST /data) and the read path (/search) receive the embedde
 
 import math
 from functools import lru_cache
-from typing import Protocol
+from typing import Annotated, Protocol
+
+from fastapi import Depends
 
 from api.settings import settings
 
@@ -51,3 +53,6 @@ class FastEmbedEmbedder:
 def get_embedder() -> Embedder:
     """FastAPI dependency returning one embedder per process."""
     return FastEmbedEmbedder()
+
+
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
