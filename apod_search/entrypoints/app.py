@@ -17,14 +17,14 @@ from apod_search.entrypoints.errors import (
     handle_validation_error,
     move_problems_to_problem_json,
 )
-from apod_search.entrypoints.routers import health, pictures, search
+from apod_search.entrypoints.page_tokens import InvalidPageTokenError
+from apod_search.entrypoints.routers import health, pictures
 from apod_search.service_layer.errors import DependencyUnavailableError
 
 openapi_tags = [
-    {"name": "search", "description": "意味の近い APOD の写真を検索する"},
     {
         "name": "pictures",
-        "description": "保存済みの APOD の写真を取得する",
+        "description": "APOD の写真を ID で取得する・公開日順に一覧する・文章で意味検索する",
         "externalDocs": {
             "description": "APOD Archive",
             "url": "https://apod.nasa.gov/apod/archivepix.html",
@@ -64,12 +64,12 @@ def read_root():
     return {"message": "NASA APOD Vector Search API", "docs": "/docs"}
 
 
-app.include_router(search.router)
 app.include_router(pictures.router)
 app.include_router(health.router)
 
 # Register the exception handlers.
 app.add_exception_handler(DomainError, handle_app_error)
+app.add_exception_handler(InvalidPageTokenError, handle_app_error)
 app.add_exception_handler(DependencyUnavailableError, handle_app_error)
 app.add_exception_handler(RequestValidationError, handle_validation_error)
 app.add_exception_handler(StarletteHTTPException, handle_http_exception)

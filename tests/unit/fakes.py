@@ -23,7 +23,7 @@ class FakePictureRepository:
         self.rows: dict[UUID, AstronomyPicture] = {p.id: p for p in pictures}
         self.fail_with = fail_with
 
-    async def upsert_many(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
         self._maybe_fail()
         if len({p.published_on for p in pictures}) != len(pictures):
             raise ValueError("published_on must be unique within one upsert")
@@ -36,17 +36,17 @@ class FakePictureRepository:
             stored.append(row)
         return stored
 
-    async def find_nearest(
-        self, embedding: Sequence[float], limit: int
+    async def search(
+        self, embedding: Sequence[float], limit: int, offset: int
     ) -> list[tuple[AstronomyPicture, float]]:
         self._maybe_fail()
         scored = [(p, _cosine_distance(p.embedding, embedding)) for p in self.rows.values()]
-        return sorted(scored, key=lambda pair: pair[1])[:limit]
+        return sorted(scored, key=lambda pair: pair[1])[offset : offset + limit]
 
-    async def list_recent(self, limit: int, offset: int) -> list[AstronomyPicture]:
+    async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
         self._maybe_fail()
-        ordered = sorted(self.rows.values(), key=lambda p: p.published_on, reverse=True)
-        return ordered[offset : offset + limit]
+        rows = [p for p in self.rows.values() if before is None or p.published_on < before]
+        return sorted(rows, key=lambda p: p.published_on, reverse=True)[:limit]
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None:
         self._maybe_fail()

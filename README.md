@@ -11,21 +11,25 @@ the pictures whose descriptions mean that, not just the ones that contain those 
 FastAPI · SQLAlchemy 2.0 · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
 
 ```bash
-curl -s localhost:8000/search \
-  -H 'content-type: application/json' \
-  -d '{"query": "a spiral galaxy seen face-on", "limit": 3}' | jq
+curl -s -G localhost:8000/v1/pictures:search \
+  --data-urlencode 'query=a spiral galaxy seen face-on' -d pageSize=3 | jq
 ```
 ```json
-[
-  {
-    "id": "0192a9c4-3e6b-7d1a-9f1e-2b0c8e5a7d21",
-    "title": "NGC 1232: A Grand Design Spiral Galaxy",
-    "explanation": "Galaxies are fascinating not only for what is visible, but for what is invisible ...",
-    "image_url": "https://apod.nasa.gov/apod/image/2501/NGC1232_VLT_960.jpg",
-    "published_on": "2025-01-14",
-    "score": 0.71
-  }
-]
+{
+  "results": [
+    {
+      "picture": {
+        "id": "0192a9c4-3e6b-7d1a-9f1e-2b0c8e5a7d21",
+        "title": "NGC 1232: A Grand Design Spiral Galaxy",
+        "explanation": "Galaxies are fascinating not only for what is visible, but for what is invisible ...",
+        "imageUrl": "https://apod.nasa.gov/apod/image/2501/NGC1232_VLT_960.jpg",
+        "publishedOn": "2025-01-14"
+      },
+      "score": 0.71
+    }
+  ],
+  "nextPageToken": "eyJxdWVyeSI6Ii4uLiIsIm9mZnNldCI6M30"
+}
 ```
 
 ## How it works
@@ -37,10 +41,10 @@ flowchart LR
     end
     subgraph api["FastAPI (apod_search/)"]
         IMP --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
-        Q["POST /search {query, limit}"] --> EMB
+        Q["GET /v1/pictures:search?query"] --> EMB
         EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
         EMB -->|"ORDER BY embedding <=> q LIMIT n"| PG
-        PG --> RES["[{title, image_url, published_on, explanation, score}]"]
+        PG --> RES["{results: [{picture, score}], nextPageToken}"]
     end
 ```
 
@@ -77,19 +81,28 @@ which replaced `api.nasa.gov/planetary/apod` in 2026 and needs no API key.
 
 ## API
 
-| Method | Path | Body / params | Returns |
+The API follows Google's [API Improvement Proposals](https://google.aip.dev/): standard Get and
+List methods ([AIP-131](https://google.aip.dev/131), [AIP-132](https://google.aip.dev/132)), a
+`:search` custom method ([AIP-136](https://google.aip.dev/136)), token pagination
+([AIP-158](https://google.aip.dev/158)) and lowerCamelCase JSON.
+
+| Method | Path | Query | Returns |
 |---|---|---|---|
+| `GET` | `/v1/pictures/{picture_id}` | – | the picture, or `404` |
+| `GET` | `/v1/pictures` | `pageSize`, `pageToken` | `{pictures, nextPageToken}`, newest `publishedOn` first |
+| `GET` | `/v1/pictures:search` | `query`, `pageSize`, `pageToken` | `{results: [{picture, score}], nextPageToken}`, highest `score` first |
 | `GET` | `/health` | – | `{"status":"ok","db":"ok"}`, `503` if the DB is unreachable |
-| `POST` | `/search` | `{"query": str, "limit": 1‑100 = 10}` | results ordered by similarity, each with `score` |
-| `GET` | `/pictures` | `?limit=1‑100&offset=0` | rows, newest `published_on` first |
-| `GET` | `/pictures/{picture_id}` | – | one row or `404` |
+
+`pageSize` defaults to 20 (also for `0`) and is capped at 100. Pass the response's
+`nextPageToken` as `pageToken` for the next page; it is empty on the last page. Treat the token as
+opaque: its format may change.
 
 The HTTP API is public and read-only. Pictures are stored only by the ingest command, which runs
 as a one-off container next to the database; nothing can change them over HTTP. Invalid input is
 a `422` with field errors, never a `500`.
 
 Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a
-stable `code` to branch on: `validation_error`, `picture_not_found`, `not_found`,
+stable `code` to branch on: `validation_error`, `invalid_page_token`, `picture_not_found`, `not_found`,
 `method_not_allowed`, `bad_request`, `storage_unavailable` / `embedding_unavailable` (`503` with
 `Retry-After`) and `internal_error`. `/docs` lists the errors of each route.
 
@@ -129,7 +142,7 @@ Docker image.
 │   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
 │   ├── config.py          pydantic-settings: DB URLs, EMBEDDING_*, NASA_APOD_URL
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── service_layer/     services.py (ingest/import/search/list/get use cases), ports.py
+│   ├── service_layer/     services.py (get/list/search/upsert/import use cases), ports.py
 │   │                      (PictureRepository, UnitOfWork, Embedder, PictureSource as Protocols), errors.py
 │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
 │   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed),

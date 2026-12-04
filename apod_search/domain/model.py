@@ -9,7 +9,7 @@ from uuid import UUID
 
 @dataclass(frozen=True)
 class PictureDraft:
-    """The submitted fields of one picture to ingest."""
+    """The submitted fields of one picture to store."""
 
     published_on: date
     title: str

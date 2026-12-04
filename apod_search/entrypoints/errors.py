@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apod_search.domain.errors import PictureNotFoundError
+from apod_search.entrypoints.page_tokens import InvalidPageTokenError
 from apod_search.service_layer.errors import (
     EmbeddingUnavailableError,
     PictureSourceUnavailableError,
@@ -34,6 +35,7 @@ RETRY_AFTER_SECONDS = 5
 
 class ErrorCode(StrEnum):
     VALIDATION_ERROR = "validation_error"
+    INVALID_PAGE_TOKEN = "invalid_page_token"
     BAD_REQUEST = "bad_request"  # any other 4xx raised by the framework
     PICTURE_NOT_FOUND = "picture_not_found"
     NOT_FOUND = "not_found"  # unknown path
@@ -52,6 +54,7 @@ class ErrorSpec:
 
 
 ERROR_SPECS: dict[type[Exception], ErrorSpec] = {
+    InvalidPageTokenError: ErrorSpec(400, ErrorCode.INVALID_PAGE_TOKEN, "Invalid page token"),
     PictureNotFoundError: ErrorSpec(404, ErrorCode.PICTURE_NOT_FOUND, "Picture not found"),
     StorageUnavailableError: ErrorSpec(503, ErrorCode.STORAGE_UNAVAILABLE, "Storage unavailable"),
     EmbeddingUnavailableError: ErrorSpec(

@@ -9,7 +9,7 @@ from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchHit, 
 from apod_search.service_layer.ports import Embedder, PictureSource, UnitOfWork
 
 
-async def ingest_pictures(
+async def upsert_pictures(
     drafts: Sequence[PictureDraft], uow: UnitOfWork, embedder: Embedder
 ) -> list[AstronomyPicture]:
     """Embed the explanations and upsert by ``published_on`` in one transaction.
@@ -32,7 +32,7 @@ async def ingest_pictures(
         for d, embedding in zip(drafts, embeddings, strict=True)
     ]
     async with uow:
-        stored = await uow.pictures.upsert_many(pictures)
+        stored = await uow.pictures.upsert(pictures)
         await uow.commit()
     return stored
 
@@ -40,30 +40,30 @@ async def ingest_pictures(
 async def import_pictures(
     start: date, end: date, source: PictureSource, uow: UnitOfWork, embedder: Embedder
 ) -> int:
-    """Ingest every page ``source`` publishes in the range, one transaction per page.
+    """Upsert every page ``source`` publishes in the range, one transaction per page.
 
-    Returns the number of pictures stored. Pages ingested before a failure stay stored.
+    Returns the number of pictures stored. Pages upserted before a failure stay stored.
     """
     stored = 0
     async for drafts in source.pages(start, end):
-        stored += len(await ingest_pictures(drafts, uow, embedder))
+        stored += len(await upsert_pictures(drafts, uow, embedder))
     return stored
 
 
 async def search_pictures(
-    query: str, limit: int, uow: UnitOfWork, embedder: Embedder
+    query: str, limit: int, offset: int, uow: UnitOfWork, embedder: Embedder
 ) -> list[SearchHit]:
-    """The ``limit`` pictures nearest to ``query``, highest score first."""
+    """Up to ``limit`` pictures nearest to ``query``, highest score first, skipping ``offset``."""
     (embedding,) = await embedder.embed([query])
     async with uow:
-        nearest = await uow.pictures.find_nearest(embedding, limit)
+        nearest = await uow.pictures.search(embedding, limit, offset)
     return [SearchHit.from_distance(picture, distance) for picture, distance in nearest]
 
 
-async def list_pictures(limit: int, offset: int, uow: UnitOfWork) -> list[AstronomyPicture]:
-    """Pictures ordered newest ``published_on`` first."""
+async def list_pictures(limit: int, before: date | None, uow: UnitOfWork) -> list[AstronomyPicture]:
+    """Up to ``limit`` pictures newest ``published_on`` first, only those before ``before``."""
     async with uow:
-        return await uow.pictures.list_recent(limit=limit, offset=offset)
+        return await uow.pictures.list(limit=limit, before=before)
 
 
 async def get_picture(picture_id: UUID, uow: UnitOfWork) -> AstronomyPicture:

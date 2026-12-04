@@ -10,18 +10,18 @@ from apod_search.domain.model import AstronomyPicture, PictureDraft
 
 
 class PictureRepository(Protocol):
-    async def upsert_many(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
+    async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
         """Insert or update keyed on ``published_on``; an existing row keeps its ``id``."""
         ...
 
-    async def find_nearest(
-        self, embedding: Sequence[float], limit: int
+    async def search(
+        self, embedding: Sequence[float], limit: int, offset: int
     ) -> list[tuple[AstronomyPicture, float]]:
         """Pictures with their cosine distance to ``embedding``, nearest first."""
         ...
 
-    async def list_recent(self, limit: int, offset: int) -> list[AstronomyPicture]:
-        """Pictures ordered newest ``published_on`` first."""
+    async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
+        """Pictures ordered newest ``published_on`` first, only those before ``before`` if set."""
         ...
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None: ...

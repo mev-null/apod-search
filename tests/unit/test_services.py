@@ -46,9 +46,9 @@ def stored(day: int, title: str) -> AstronomyPicture:
     )
 
 
-async def test_ingest_resolves_same_day_duplicates_and_commits() -> None:
+async def test_upsert_resolves_same_day_duplicates_and_commits() -> None:
     uow, embedder = FakeUnitOfWork(), RecordingEmbedder()
-    result = await services.ingest_pictures(
+    result = await services.upsert_pictures(
         [draft(1, "first"), draft(2, "other"), draft(1, "second")], uow, embedder
     )
     assert [p.title for p in result] == ["second", "other"]
@@ -57,41 +57,43 @@ async def test_ingest_resolves_same_day_duplicates_and_commits() -> None:
     assert {p.title for p in uow.pictures.rows.values()} == {"second", "other"}
 
 
-async def test_ingest_keeps_the_id_of_an_existing_day() -> None:
+async def test_upsert_keeps_the_id_of_an_existing_day() -> None:
     existing = stored(1, "old")
     uow = FakeUnitOfWork(FakePictureRepository([existing]))
-    (updated,) = await services.ingest_pictures([draft(1, "new")], uow, FakeEmbedder())
+    (updated,) = await services.upsert_pictures([draft(1, "new")], uow, FakeEmbedder())
     assert updated.id == existing.id
     assert uow.pictures.rows[existing.id].title == "new"
 
 
-async def test_ingest_of_nothing_neither_embeds_nor_opens_a_transaction() -> None:
+async def test_upsert_of_nothing_neither_embeds_nor_opens_a_transaction() -> None:
     uow, embedder = FakeUnitOfWork(), RecordingEmbedder()
-    assert await services.ingest_pictures([], uow, embedder) == []
+    assert await services.upsert_pictures([], uow, embedder) == []
     assert embedder.calls == []
     assert (uow.commits, uow.rollbacks) == (0, 0)
 
 
-async def test_ingest_failure_rolls_back_without_commit() -> None:
+async def test_upsert_failure_rolls_back_without_commit() -> None:
     repository = FakePictureRepository(fail_with=StorageUnavailableError("down"))
     uow = FakeUnitOfWork(repository)
     with pytest.raises(StorageUnavailableError):
-        await services.ingest_pictures([draft(1, "x")], uow, FakeEmbedder())
+        await services.upsert_pictures([draft(1, "x")], uow, FakeEmbedder())
     assert uow.commits == 0
     assert uow.rollbacks == 1
 
 
 async def test_search_returns_hits_with_score_highest_first() -> None:
     uow = FakeUnitOfWork(FakePictureRepository([stored(1, "aurora"), stored(2, "comet")]))
-    hits = await services.search_pictures("aurora explanation", 2, uow, FakeEmbedder())
+    hits = await services.search_pictures("aurora explanation", 2, 0, uow, FakeEmbedder())
     assert [h.picture.title for h in hits] == ["aurora", "comet"]
     assert hits[0].score == pytest.approx(1.0)
     assert hits[0].score > hits[1].score
+    rest = await services.search_pictures("aurora explanation", 2, 1, uow, FakeEmbedder())
+    assert [h.picture.title for h in rest] == ["comet"]
 
 
 async def test_list_pictures_newest_first_with_paging() -> None:
     uow = FakeUnitOfWork(FakePictureRepository([stored(d, f"day {d}") for d in (2, 3, 1)]))
-    page = await services.list_pictures(limit=2, offset=1, uow=uow)
+    page = await services.list_pictures(limit=2, before=date(2025, 1, 3), uow=uow)
     assert [p.title for p in page] == ["day 2", "day 1"]
 
 
@@ -105,7 +107,7 @@ async def test_get_picture_returns_it_or_raises_not_found() -> None:
     assert excinfo.value.picture_id == missing
 
 
-async def test_import_ingests_each_page_in_its_own_transaction() -> None:
+async def test_import_upserts_each_page_in_its_own_transaction() -> None:
     source = FakePictureSource([[draft(1, "a"), draft(2, "b")], [draft(3, "c")]])
     uow = FakeUnitOfWork()
     count = await services.import_pictures(
