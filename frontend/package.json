@@ -1,0 +1,28 @@
+{
+  "name": "apod-search-frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen:api": "openapi-typescript openapi.json -o src/api/schema.d.ts",
+    "dev": "npm run gen:api && vite",
+    "typecheck": "npm run gen:api && tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans-jp": "5.3.1",
+    "@fontsource-variable/roboto": "5.3.0",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
+}

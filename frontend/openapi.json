@@ -1,0 +1,503 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Astronomy Picture of the Day Vector Search",
+    "description": "APOD(Astronomy Picture of the Day)の画像検索エンジン",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Read Root",
+        "operationId": "read_root__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pictures": {
+      "get": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "List Pictures",
+        "description": "APOD の写真を公開日 (`publishedOn`) の新しい順に返す。",
+        "operationId": "list_pictures_v1_pictures_get",
+        "parameters": [
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "1 ページの件数。省略または 0 のときは 20 件、100 を超える値は 100 件として扱う。",
+              "default": 0,
+              "title": "Pagesize"
+            },
+            "description": "1 ページの件数。省略または 0 のときは 20 件、100 を超える値は 100 件として扱う。"
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "前のページの応答にある `nextPageToken`。省略すると最初のページを返す。",
+              "default": "",
+              "title": "Pagetoken"
+            },
+            "description": "前のページの応答にある `nextPageToken`。省略すると最初のページを返す。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPicturesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pictures:search": {
+      "get": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Search Pictures",
+        "description": "`query` の文章に意味の近い APOD の写真を、類似度 (`score`) の高い順に返す。",
+        "operationId": "search_pictures_v1_pictures_search_get",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "検索する文章。写真の説明文が英語のため、英語で書くと精度が高い。",
+              "title": "Query"
+            },
+            "description": "検索する文章。写真の説明文が英語のため、英語で書くと精度が高い。"
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "1 ページの件数。省略または 0 のときは 20 件、100 を超える値は 100 件として扱う。",
+              "default": 0,
+              "title": "Pagesize"
+            },
+            "description": "1 ページの件数。省略または 0 のときは 20 件、100 を超える値は 100 件として扱う。"
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "前のページの応答にある `nextPageToken`。省略すると最初のページを返す。",
+              "default": "",
+              "title": "Pagetoken"
+            },
+            "description": "前のページの応答にある `nextPageToken`。省略すると最初のページを返す。"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPicturesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pictures/{picture_id}": {
+      "get": {
+        "tags": [
+          "pictures"
+        ],
+        "summary": "Get Picture",
+        "description": "指定した ID の APOD の写真を返す。",
+        "operationId": "get_picture_v1_pictures__picture_id__get",
+        "parameters": [
+          {
+            "name": "picture_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "写真の ID",
+              "title": "Picture Id"
+            },
+            "description": "写真の ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Picture"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Health",
+        "description": "Liveness and database reachability: 503 when ``SELECT 1`` fails.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "validation_error",
+          "invalid_page_token",
+          "bad_request",
+          "picture_not_found",
+          "not_found",
+          "method_not_allowed",
+          "storage_unavailable",
+          "embedding_unavailable",
+          "picture_source_unavailable",
+          "internal_error"
+        ],
+        "title": "ErrorCode"
+      },
+      "FieldViolation": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "FieldViolation"
+      },
+      "ListPicturesResponse": {
+        "properties": {
+          "pictures": {
+            "items": {
+              "$ref": "#/components/schemas/Picture"
+            },
+            "type": "array",
+            "title": "Pictures"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "Nextpagetoken"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pictures",
+          "nextPageToken"
+        ],
+        "title": "ListPicturesResponse",
+        "description": "写真の一覧の 1 ページ。公開日 (`publishedOn`) の新しい順。\n\n最後のページでは `nextPageToken` が空になる。"
+      },
+      "Picture": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "imageUrl": {
+            "type": "string",
+            "title": "Imageurl"
+          },
+          "publishedOn": {
+            "type": "string",
+            "format": "date",
+            "title": "Publishedon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "explanation",
+          "imageUrl",
+          "publishedOn"
+        ],
+        "title": "Picture",
+        "description": "APOD の写真 1 件。"
+      },
+      "ProblemDetails": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "default": "about:blank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FieldViolation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "ProblemDetails",
+        "description": "RFC 9457 members plus the extensions ``code`` and ``errors`` (422 only)."
+      },
+      "SearchPicturesResponse": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "Nextpagetoken"
+          }
+        },
+        "type": "object",
+        "required": [
+          "results",
+          "nextPageToken"
+        ],
+        "title": "SearchPicturesResponse",
+        "description": "検索結果の 1 ページ。`score` の高い順。\n\n最後のページでは `nextPageToken` が空になる。"
+      },
+      "SearchResult": {
+        "properties": {
+          "picture": {
+            "$ref": "#/components/schemas/Picture"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "picture",
+          "score"
+        ],
+        "title": "SearchResult",
+        "description": "検索結果 1 件。`score` は検索文とのコサイン類似度で、1 に近いほど意味が近い。"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "pictures",
+      "description": "APOD の写真を ID で取得する・公開日順に一覧する・文章で意味検索する",
+      "externalDocs": {
+        "description": "APOD Archive",
+        "url": "https://apod.nasa.gov/apod/archivepix.html"
+      }
+    },
+    {
+      "name": "ops",
+      "description": "稼働状況の確認"
+    }
+  ]
+}

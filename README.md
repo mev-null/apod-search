@@ -63,12 +63,13 @@ Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
 cp .env.example .env                 # defaults work out of the box
-docker compose up -d --build         # db (pgvector), migrate (one-off), then app
+docker compose up -d --build         # db (pgvector), migrate (one-off), app, web (frontend)
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
 # Ingest the last 30 days of pictures in a one-off container (no NASA API key needed)
 docker compose run --rm ingest --days 30
 
+open http://localhost:8080/          # search page (React frontend, served by nginx)
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 ```
 
@@ -124,6 +125,25 @@ make migrate                         # apply migrations to the local database
 make psql                            # psql inside the db container
 ```
 
+### Frontend
+
+`frontend/` is a React + TypeScript app (Vite), separate from the API: built into static files
+and served by nginx, which forwards `/v1/` to the API, so the page calls the API on its own origin.
+On AWS the same split is S3 + CloudFront with `/v1/*` routed to the ALB.
+
+Its API types are generated, never written by hand:
+[openapi-typescript](https://openapi-ts.dev/) turns `frontend/openapi.json` into
+`src/api/schema.d.ts`, and [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) is the typed
+client. After changing the API, run `make openapi` to refresh `openapi.json`; CI fails while it is
+stale, and `npm run typecheck` shows where the frontend no longer fits.
+
+```bash
+make openapi                         # write the API's OpenAPI document to frontend/openapi.json
+cd frontend && npm ci
+npm run dev                          # Vite on :5173, /v1 proxied to the API on :8000 (API_PROXY_TARGET)
+npm run build                        # generate types, type-check, build to dist/
+```
+
 `make dev` copies `docker-compose.override.yml.example` to `docker-compose.override.yml`
 (gitignored) on first use; edit the copy for personal settings. Host-side Alembic commands
 connect through `HOST_DATABASE_URL` (default `postgresql://apod:apod@localhost:5432/apod`),
@@ -152,9 +172,10 @@ Docker image.
 │   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health),
 │   │                      cli.py (ingest command)
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
+├── frontend/              React + TypeScript (Vite); openapi.json → generated types; Dockerfile + nginx.conf
 ├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app,
-│                          ingest (one-off, `tools` profile)
+│                          web (frontend), ingest (one-off, `tools` profile)
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root
 ├── entrypoint.sh          uvicorn (migrations are not run here)

@@ -11,3 +11,5 @@ __pycache__/
 *.pyd
 
 .env
+# The frontend has its own image (frontend/Dockerfile).
+frontend/
