@@ -1,15 +1,16 @@
 from datetime import datetime, timezone
-from sqlmodel import SQLModel, Field
+from uuid import UUID
+
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import Column
-from uuid import UUID
+from sqlmodel import Field, SQLModel
 
 
 def get_now_utc():
     return datetime.now(timezone.utc)
 
 
-class ApodUrls(SQLModel, table=True):
+class Apod(SQLModel, table=True):
     """schema of APOD URLs"""
 
     __tablename__ = "apod_url"

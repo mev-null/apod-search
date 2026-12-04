@@ -5,9 +5,8 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 
 from api.embeddings import get_embedder
+from api.routers import data, search
 from api.settings import settings
-
-from routers import search, data
 
 openapi_tags = [
     {

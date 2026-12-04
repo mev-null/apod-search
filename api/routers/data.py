@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import schemas, crud
-from database import get_async_db
-from models import NasaApodInput
+from api import crud, schemas
+from api.database import get_async_db
 from api.embeddings import Embedder, get_embedder
+from api.models import NasaApodInput
 
 router = APIRouter()
 

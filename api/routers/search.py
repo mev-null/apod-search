@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import schemas, crud
-from database import get_async_db
+from api import crud, schemas
+from api.database import get_async_db
 from api.embeddings import Embedder, get_embedder
 
 router = APIRouter()
