@@ -25,7 +25,7 @@ USER app
 
 EXPOSE 8000
 
-# start-period covers the migrations and loading the baked-in model in the lifespan handler.
+# start-period covers loading the baked-in model in the lifespan handler.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
 
