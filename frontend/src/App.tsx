@@ -29,7 +29,7 @@ export function App() {
   const home = query === "";
 
   return (
-    <div className={selected ? "page with-detail" : "page"}>
+    <div className={["page", home ? "home" : "", selected ? "with-detail" : ""].join(" ").trim()}>
       {loading && <div className="progress" role="progressbar" aria-label="読み込み中" />}
 
       {home ? (
@@ -63,6 +63,7 @@ export function App() {
         </header>
       )}
 
+      <div className="body">
       <main className="content">
         {error && (
           <div className="notice" role="alert">
@@ -98,6 +99,7 @@ export function App() {
       </main>
 
       {selected && <DetailPanel item={selected} onClose={close} />}
+      </div>
     </div>
   );
 }

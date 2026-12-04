@@ -1,5 +1,7 @@
-import "@fontsource-variable/roboto/wght.css";
-import "@fontsource-variable/noto-sans-jp/wght.css";
+import "@fontsource/ibm-plex-sans-jp/400.css";
+import "@fontsource/ibm-plex-sans-jp/500.css";
+import "@fontsource/ibm-plex-sans-jp/600.css";
+import "@fontsource-variable/source-serif-4/wght.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
