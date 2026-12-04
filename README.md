@@ -36,7 +36,6 @@ flowchart LR
         NASA["NASA APOD Basic JSON API<br/>date_from … date_to, 25 per page"] -->|images only| IMP["import_pictures"]
     end
     subgraph api["FastAPI (apod_search/)"]
-        POST["POST /pictures"] --> EMB
         IMP --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
         Q["POST /search {query, limit}"] --> EMB
         EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
@@ -47,7 +46,7 @@ flowchart LR
 
 1. **Ingest** — the ingest command pages through the APOD Basic JSON API for a date range, keeps
    `media_type == "image"`, turns each HTML `explanation` into plain text, embeds it, and upserts on `published_on` (APOD publishes one picture per day, so the
-   publication date is the natural key; re-running the ingest never duplicates). `POST /pictures` takes the same path for single pictures.
+   publication date is the natural key; re-running the ingest never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
@@ -59,9 +58,7 @@ flowchart LR
 Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
-cp .env.example .env                 # defaults work out of the box, except:
-# administrators' key for writes (required); fills only an empty API_KEY=, so re-running is a no-op
-sed -i.bak "s/^API_KEY=\$/API_KEY=$(openssl rand -hex 32)/" .env && rm .env.bak
+cp .env.example .env                 # defaults work out of the box
 docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
@@ -84,18 +81,15 @@ which replaced `api.nasa.gov/planetary/apod` in 2026 and needs no API key.
 |---|---|---|---|
 | `GET` | `/health` | – | `{"status":"ok","db":"ok"}`, `503` if the DB is unreachable |
 | `POST` | `/search` | `{"query": str, "limit": 1‑100 = 10}` | results ordered by similarity, each with `score` |
-| `POST` | `/pictures` | `[{title, explanation, image_url, published_on}]` | `201` created/updated rows — **upsert on `published_on`**, one transaction |
 | `GET` | `/pictures` | `?limit=1‑100&offset=0` | rows, newest `published_on` first |
 | `GET` | `/pictures/{picture_id}` | – | one row or `404` |
-| `DELETE` | `/pictures/{picture_id}` | – | `204` or `404` |
 
-Writes (`POST /pictures`, `DELETE /pictures/{picture_id}`) are for administrators: they require
-the header `X-API-Key` matching `API_KEY`, otherwise `401`. The app refuses to start without
-`API_KEY`. In Swagger UI use **Authorize**. Reads, `/search` and `/health` are public. Invalid input is a `422` with field errors,
-never a `500`.
+The HTTP API is public and read-only. Pictures are stored only by the ingest command, which runs
+as a one-off container next to the database; nothing can change them over HTTP. Invalid input is
+a `422` with field errors, never a `500`.
 
 Every error is `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)) with a
-stable `code` to branch on: `validation_error`, `unauthorized`, `picture_not_found`, `not_found`,
+stable `code` to branch on: `validation_error`, `picture_not_found`, `not_found`,
 `method_not_allowed`, `bad_request`, `storage_unavailable` / `embedding_unavailable` (`503` with
 `Retry-After`) and `internal_error`. `/docs` lists the errors of each route.
 
@@ -133,9 +127,9 @@ Docker image.
 .
 ├── apod_search/
 │   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
-│   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*, NASA_APOD_URL
+│   ├── config.py          pydantic-settings: DB URLs, EMBEDDING_*, NASA_APOD_URL
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── service_layer/     services.py (ingest/import/search/list/get/delete use cases), ports.py
+│   ├── service_layer/     services.py (ingest/import/search/list/get use cases), ports.py
 │   │                      (PictureRepository, UnitOfWork, Embedder, PictureSource as Protocols), errors.py
 │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
 │   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed),

@@ -33,11 +33,9 @@ from sqlalchemy import text
 
 TEST_DB_URL = os.environ.get("TEST_DATABASE_URL", "postgresql://apod:apod@localhost:5432/apod_test")
 DIM = 384
-TEST_API_KEY = "test-admin-key"
 ROOT = Path(__file__).resolve().parent.parent
 
 os.environ["DATABASE_URL"] = TEST_DB_URL
-os.environ["API_KEY"] = TEST_API_KEY
 os.environ.setdefault("DEBUG", "false")
 os.environ.setdefault("EMBEDDING_DIM", str(DIM))
 

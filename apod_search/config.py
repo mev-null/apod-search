@@ -28,10 +28,6 @@ class Settings(BaseSettings):
     # Takes precedence over the POSTGRES_* parts when set.
     DATABASE_URL: str | None = None
 
-    # The administrators' key: POST and DELETE /pictures require ``X-API-Key: <value>``.
-    # The app refuses to start without it.
-    API_KEY: str | None = None
-
     # APOD Basic JSON API, the source the ingest command reads; it needs no API key.
     NASA_APOD_URL: HttpUrl = HttpUrl("https://science.nasa.gov/wp-json/wp/v2/apod-basic")
 

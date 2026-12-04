@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from datetime import date
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from tests.conftest import TEST_API_KEY, FakeEmbedder
+from apod_search.domain.model import AstronomyPicture, PictureDraft
+from tests.conftest import FakeEmbedder
 
 
 @pytest.fixture(autouse=True)
@@ -15,40 +17,52 @@ def _empty_database(empty_database: None) -> None:
     """Every contract test starts from an empty table."""
 
 
-async def _asgi_client(
-    fake_embedder: FakeEmbedder, headers: dict[str, str]
-) -> AsyncIterator[AsyncClient]:
+@pytest.fixture
+async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
+    """ASGI client with the embedding dependency stubbed. Lifespan is intentionally not run."""
     from apod_search.entrypoints.app import app
     from apod_search.entrypoints.dependencies import get_embedder
 
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
     try:
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test", headers=headers) as c:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
             yield c
     finally:
         app.dependency_overrides.clear()
 
 
-@pytest.fixture
-async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
-    """An administrator's ASGI client (sends the API key), embedding stubbed, lifespan not run."""
-    async for c in _asgi_client(fake_embedder, {"X-API-Key": TEST_API_KEY}):
-        yield c
+Seed = Callable[[Sequence[PictureDraft]], Awaitable[list[AstronomyPicture]]]
 
 
 @pytest.fixture
-async def anonymous_client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
-    """The same client without an API key."""
-    async for c in _asgi_client(fake_embedder, {}):
-        yield c
+def seed(fake_embedder: FakeEmbedder) -> Seed:
+    """Stores pictures through the ingest use case, with the same fake embedder as ``client``."""
+    from apod_search.adapters.database import session_factory
+    from apod_search.adapters.unit_of_work import SqlAlchemyUnitOfWork
+    from apod_search.service_layer import services
+
+    async def _seed(drafts: Sequence[PictureDraft]) -> list[AstronomyPicture]:
+        uow = SqlAlchemyUnitOfWork(session_factory)
+        return await services.ingest_pictures(drafts, uow, fake_embedder)
+
+    return _seed
 
 
-def picture(published_on: str, title: str, explanation: str | None = None) -> dict[str, str]:
-    """Build a valid POST /pictures item."""
+def picture(published_on: str, title: str, explanation: str | None = None) -> PictureDraft:
+    return PictureDraft(
+        published_on=date.fromisoformat(published_on),
+        title=title,
+        explanation=explanation or f"{title} — description",
+        image_url=f"https://apod.nasa.gov/apod/image/{published_on.replace('-', '')}.jpg",
+    )
+
+
+def as_json(picture: AstronomyPicture) -> dict[str, str]:
+    """``picture`` as the API returns it."""
     return {
-        "title": title,
-        "explanation": explanation or f"{title} — description",
-        "image_url": f"https://apod.nasa.gov/apod/image/{published_on.replace('-', '')}.jpg",
-        "published_on": published_on,
+        "id": str(picture.id),
+        "title": picture.title,
+        "explanation": picture.explanation,
+        "image_url": picture.image_url,
+        "published_on": picture.published_on.isoformat(),
     }

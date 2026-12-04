@@ -7,7 +7,6 @@ import pytest
 from httpx import ASGITransport, AsyncClient, Response
 
 from apod_search.service_layer.errors import EmbeddingUnavailableError
-from tests.e2e.conftest import picture
 
 
 def assert_problem(r: Response, status: int, code: str) -> dict[str, object]:
@@ -45,25 +44,19 @@ async def raw_client() -> AsyncIterator[AsyncClient]:
 
 
 async def test_validation_error_lists_field_violations(client: AsyncClient) -> None:
-    r = await client.post("/pictures", json=[{**picture("2025-01-01", "x"), "published_on": "?"}])
+    r = await client.post("/search", json={"query": "secret input", "limit": 0})
     body = assert_problem(r, 422, "validation_error")
     errors = body["errors"]
     assert isinstance(errors, list) and errors
-    assert errors[0]["loc"] == ["body", 0, "published_on"]
+    assert errors[0]["loc"] == ["body", "limit"]
+    assert "secret input" not in r.text
     assert set(errors[0]) == {"loc", "msg", "type"}, "the input is not echoed back"
-
-
-async def test_unauthorized_keeps_the_authenticate_header(anonymous_client: AsyncClient) -> None:
-    r = await anonymous_client.post("/pictures", json=[picture("2025-01-01", "x")])
-    assert_problem(r, 401, "unauthorized")
-    assert r.headers["www-authenticate"] == "APIKey"
 
 
 async def test_missing_picture(client: AsyncClient) -> None:
     picture_id = uuid4()
     body = assert_problem(await client.get(f"/pictures/{picture_id}"), 404, "picture_not_found")
     assert body["detail"] == f"picture {picture_id} does not exist"
-    assert_problem(await client.delete(f"/pictures/{picture_id}"), 404, "picture_not_found")
 
 
 async def test_unknown_path(client: AsyncClient) -> None:
