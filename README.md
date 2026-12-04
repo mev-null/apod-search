@@ -59,7 +59,7 @@ Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
 cp .env.example .env                 # defaults work out of the box
-docker compose up -d --build         # db (pgvector) + app; migrations run on boot
+docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
 # Load the last 30 days of pictures (DEMO_KEY is fine for this — it is one request)
@@ -141,10 +141,10 @@ Docker image.
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
 │   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
 ├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
-├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
+├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root
-├── entrypoint.sh          alembic upgrade head, then uvicorn
+├── entrypoint.sh          uvicorn (migrations are not run here)
 ├── Makefile               developer shortcuts (`make` lists them)
 └── .env.example           every variable, with defaults that work
 ```
@@ -160,8 +160,10 @@ Docker image.
   match or Postgres falls back to a sequential scan.
 - **Upsert on `published_on`** — ingest is idempotent and atomic (one transaction per batch), so a
   half-failed load never leaves partial rows.
-- **Migrations on boot** — the container entrypoint runs `alembic upgrade head` before uvicorn;
-  CI runs `alembic check` so the models and the migrations cannot drift.
+- **Migrations as a separate step** — a one-off `migrate` container runs `alembic upgrade head`
+  and the app starts only after it succeeds, so several app replicas never migrate concurrently
+  (on ECS: a one-off task before the deployment). CI runs `alembic check` so the models and the
+  migrations cannot drift.
 
 ## License
 
