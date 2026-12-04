@@ -15,19 +15,44 @@ import sys
 import time
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import NotRequired, TypedDict
 from zoneinfo import ZoneInfo
 
 import httpx
+from pydantic import TypeAdapter, ValidationError
 
 from api.settings import settings
 
 log = logging.getLogger("load_data")
 
 NASA_APOD_URL = "https://api.nasa.gov/planetary/apod"
-FIELDS = ("date", "title", "explanation", "url")
 RETRY_STATUSES = {429, 500, 502, 503, 504}
 MAX_ATTEMPTS = 4
+
+
+class ApodEntry(TypedDict):
+    """One element of the APOD API response (only the fields this script reads).
+
+    ``explanation`` and ``url`` are occasionally missing, e.g. for some videos.
+    """
+
+    date: str
+    title: str
+    media_type: str
+    explanation: NotRequired[str]
+    url: NotRequired[str]
+
+
+class ApodItem(TypedDict):
+    """One element of the POST /data request body."""
+
+    date: str
+    title: str
+    explanation: str
+    url: str
+
+
+_apod_response = TypeAdapter(list[ApodEntry])
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -75,13 +100,21 @@ def build_request_params(start: date, end: date, api_key: str) -> dict[str, str]
     return {"api_key": api_key, "start_date": start.isoformat(), "end_date": end.isoformat()}
 
 
-def keep_images(raw: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def keep_images(raw: Iterable[ApodEntry]) -> list[ApodItem]:
     """Keep complete image entries, projected to the fields POST /data accepts."""
-    return [
-        {k: item[k] for k in FIELDS}
-        for item in raw
-        if item.get("media_type") == "image" and all(item.get(k) for k in FIELDS)
-    ]
+    kept: list[ApodItem] = []
+    for entry in raw:
+        explanation, url = entry.get("explanation"), entry.get("url")
+        if entry["media_type"] == "image" and entry["title"] and explanation and url:
+            kept.append(
+                {
+                    "date": entry["date"],
+                    "title": entry["title"],
+                    "explanation": explanation,
+                    "url": url,
+                }
+            )
+    return kept
 
 
 def batched[T](items: Sequence[T], size: int) -> Iterator[list[T]]:
@@ -89,14 +122,17 @@ def batched[T](items: Sequence[T], size: int) -> Iterator[list[T]]:
         yield list(items[i : i + size])
 
 
-def fetch_apod(client: httpx.Client, start: date, end: date) -> list[dict[str, Any]]:
-    """One range request, retried with exponential backoff on 429 and 5xx."""
+def fetch_apod(client: httpx.Client, start: date, end: date) -> list[ApodEntry]:
+    """One range request, retried with exponential backoff on 429 and 5xx.
+
+    Raises ``pydantic.ValidationError`` when the response is not a list of APOD entries.
+    """
     params = build_request_params(start, end, settings.NASA_API_KEY)
     for attempt in range(1, MAX_ATTEMPTS + 1):
         response = client.get(NASA_APOD_URL, params=params)
         if response.status_code not in RETRY_STATUSES or attempt == MAX_ATTEMPTS:
             response.raise_for_status()
-            return response.json()
+            return _apod_response.validate_json(response.content)
         retry_after = response.headers.get("Retry-After", "")
         wait = int(retry_after) if retry_after.isdigit() else 2**attempt
         log.warning("APOD returned %s; retrying in %ss", response.status_code, wait)
@@ -105,7 +141,7 @@ def fetch_apod(client: httpx.Client, start: date, end: date) -> list[dict[str, A
 
 
 def post_batches(
-    client: httpx.Client, api_url: str, items: list[dict], size: int
+    client: httpx.Client, api_url: str, items: list[ApodItem], size: int
 ) -> tuple[int, int]:
     """POST ``items`` to ``{api_url}/data``; returns ``(upserted, failed_batches)``."""
     headers = {"X-API-Key": settings.API_KEY} if settings.API_KEY else {}
@@ -134,7 +170,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     with httpx.Client(timeout=60.0) as client:
         try:
             raw = fetch_apod(client, start, end)
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, ValidationError) as e:
             log.error("APOD request failed: %s", e)
             return 1
         images = keep_images(raw)
