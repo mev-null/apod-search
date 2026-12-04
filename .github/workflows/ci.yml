@@ -41,6 +41,9 @@ jobs:
       - name: Lint (ruff)
         run: uv run ruff check apod_search loader tests
 
+      - name: Type check (pyright)
+        run: uv run pyright
+
       - name: Migrate (alembic upgrade head)
         run: uv run alembic -c apod_search/alembic.ini upgrade head
 

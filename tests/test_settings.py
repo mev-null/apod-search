@@ -8,8 +8,9 @@ def make_settings():
     from apod_search.config import Settings
 
     def _make(**overrides):
-        # _env_file=None: never read a developer's .env in tests
-        return Settings(_env_file=None, **overrides)
+        # _env_file=None: never read a developer's .env in tests. It is a documented
+        # pydantic-settings init argument that the type stubs do not declare.
+        return Settings(_env_file=None, **overrides)  # pyright: ignore[reportCallIssue]
 
     return _make
 

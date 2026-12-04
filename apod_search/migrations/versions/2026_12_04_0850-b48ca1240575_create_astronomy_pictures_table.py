@@ -8,7 +8,7 @@ Create Date: 2026-12-04 08:50:41.278824+00:00
 
 from collections.abc import Sequence
 
-import pgvector
+import pgvector.sqlalchemy
 import sqlalchemy as sa
 from alembic import op
 
