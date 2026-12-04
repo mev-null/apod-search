@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import picture
+from tests.e2e.conftest import picture
 
 EXPECTED_KEYS = {"id", "title", "explanation", "image_url", "published_on"}
 
