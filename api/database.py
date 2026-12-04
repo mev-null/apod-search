@@ -1,25 +1,24 @@
-import os
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.orm import sessionmaker, declarative_base
+from collections.abc import AsyncIterator
 
-# データベース接続URLを環境変数から取得
-# 非同期ドライバ（asyncpg）を使用するため，URLスキームを変換
-ASYNC_DB_URL = os.getenv("DATABASE_URL").replace("postgresql://", "postgresql+asyncpg://")
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import declarative_base
 
-async_engine = create_async_engine(ASYNC_DB_URL, echo=True)
-async_session = sessionmaker(
-    autocommit=False,
+from api.settings import settings
+
+# echo is off unless DEBUG: otherwise every 384-float embedding is written to the log.
+engine = create_async_engine(settings.async_database_url, echo=settings.DEBUG, pool_pre_ping=True)
+
+async_session = async_sessionmaker(
+    bind=engine,
     autoflush=False,
-    bind=async_engine,
-    class_=AsyncSession,
-    expire_on_commit=False,  # トランザクションコミット後もオブジェクトが使用できるようにする
+    expire_on_commit=False,  # keep ORM objects usable after commit
 )
 
-# SQLAlchemyのORMモデルのベースクラス
+# Base class for SQLAlchemy ORM models.
 Base = declarative_base()
 
 
-# 依存性注入のための関数
-async def get_async_db():
+async def get_async_db() -> AsyncIterator[AsyncSession]:
+    """FastAPI dependency yielding one session per request."""
     async with async_session() as session:
         yield session
