@@ -133,7 +133,7 @@ Docker image.
 ├── loader/                ingest CLI, a separate HTTP client of the API
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries
 │   └── config.py          NASA_API_KEY, NASA_APOD_URL, LOADER_API_URL, API_KEY
-├── tests/                 e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
+├── tests/                 unit/ (no database); e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root

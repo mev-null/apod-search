@@ -1,0 +1,51 @@
+"""Domain rules (apod_search.domain.model). No database, no web framework."""
+
+from datetime import date
+from uuid import uuid4
+
+import pytest
+
+from apod_search.domain.model import (
+    AstronomyPicture,
+    PictureDraft,
+    SearchHit,
+    keep_latest_per_day,
+)
+
+
+def draft(day: int, title: str) -> PictureDraft:
+    return PictureDraft(
+        published_on=date(2025, 1, day),
+        title=title,
+        explanation=f"{title} explanation",
+        image_url=f"https://example.invalid/{day}.jpg",
+    )
+
+
+def test_keep_latest_per_day_lets_the_later_draft_win() -> None:
+    drafts = [draft(1, "first"), draft(2, "other day"), draft(1, "second")]
+    assert keep_latest_per_day(drafts) == [draft(1, "second"), draft(2, "other day")]
+
+
+def test_keep_latest_per_day_leaves_distinct_days_unchanged() -> None:
+    drafts = [draft(3, "c"), draft(1, "a"), draft(2, "b")]
+    assert keep_latest_per_day(drafts) == drafts
+
+
+def test_keep_latest_per_day_on_empty_input() -> None:
+    assert keep_latest_per_day([]) == []
+
+
+@pytest.mark.parametrize(("distance", "score"), [(0.0, 1.0), (0.25, 0.75), (1.0, 0.0), (2.0, -1.0)])
+def test_search_hit_score_is_one_minus_cosine_distance(distance: float, score: float) -> None:
+    picture = AstronomyPicture(
+        id=uuid4(),
+        published_on=date(2025, 1, 1),
+        title="t",
+        explanation="e",
+        image_url="u",
+        embedding=[1.0, 0.0],
+    )
+    hit = SearchHit.from_distance(picture, distance)
+    assert hit.picture is picture
+    assert hit.score == pytest.approx(score)
