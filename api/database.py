@@ -5,7 +5,7 @@ from sqlalchemy.orm import declarative_base
 
 from api.settings import settings
 
-# echo is off unless DEBUG: otherwise every 384-float embedding is written to the log.
+# echo is off unless DEBUG: otherwise every embedding vector is written to the log.
 engine = create_async_engine(settings.async_database_url, echo=settings.DEBUG, pool_pre_ping=True)
 
 async_session = async_sessionmaker(

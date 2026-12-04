@@ -1,18 +1,21 @@
 from fastapi import APIRouter, Depends
+from fastapi.concurrency import run_in_threadpool
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sentence_transformers import SentenceTransformer
 
 import schemas, crud
 from database import get_async_db
-from models import VECTOR_DIMENSION
+from api.embeddings import Embedder, get_embedder
 
 router = APIRouter()
-_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
 @router.post("/search", response_model=List[schemas.SearchResultItem])
-async def search(request_body: schemas.SearchQuery, db: AsyncSession = Depends(get_async_db)):
+async def search(
+    request_body: schemas.SearchQuery,
+    db: AsyncSession = Depends(get_async_db),
+    embedder: Embedder = Depends(get_embedder),
+):
     """
     ユーザーからの検索クエリを元に、データベースから類似画像を検索
 
@@ -24,7 +27,7 @@ async def search(request_body: schemas.SearchQuery, db: AsyncSession = Depends(g
       List[schemas.SearchResultItem]: 検索結果のリスト。各項目は`title`,`date`, `url`を含むJSONオブジェクトに整形
 
     """
-    query_embedding = _model.encode(request_body.query).tolist()
+    (query_embedding,) = await run_in_threadpool(embedder.embed, [request_body.query])
     results = await crud.search_vector(db, query_embedding, request_body.limit)
 
     return results

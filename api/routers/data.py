@@ -1,19 +1,22 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
-from sentence_transformers import SentenceTransformer
 
 import schemas, crud
 from database import get_async_db
 from models import NasaApodInput
+from api.embeddings import Embedder, get_embedder
 
 router = APIRouter()
 
-_model = SentenceTransformer("all-MiniLM-L6-v2")
-
 
 @router.post("/data", response_model=List[schemas.SearchResultItem], tags=["Data Management"])
-async def load_data(items: List[NasaApodInput], db: AsyncSession = Depends(get_async_db)):
+async def load_data(
+    items: List[NasaApodInput],
+    db: AsyncSession = Depends(get_async_db),
+    embedder: Embedder = Depends(get_embedder),
+):
     """
     APODデータのリストを受け取り、ベクトル埋め込みを生成してデータベースに保存
 
@@ -24,11 +27,11 @@ async def load_data(items: List[NasaApodInput], db: AsyncSession = Depends(get_a
     Returns:
       List[models.Apod]: データベースへの保存に成功した項目のリスト。各項目はSQLAlchemyのモデルオブジェクト
     """
-    created_items = []
-    for item in items:
-        # 1. explanationテキストをベクトル化
-        embedding = _model.encode(item.explanation).tolist()
+    # 1. explanationテキストをまとめてベクトル化 (CPU処理のためスレッドプールで実行)
+    embeddings = await run_in_threadpool(embedder.embed, [item.explanation for item in items])
 
+    created_items = []
+    for item, embedding in zip(items, embeddings, strict=True):
         # 2. 保存用のPydanticスキーマインスタンスを作成
         item_to_save = schemas.DataSave(
             title=item.title, url=item.url, date=item.date, embedding=embedding
