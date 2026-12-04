@@ -60,7 +60,8 @@ Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
 cp .env.example .env                 # defaults work out of the box, except:
-echo "API_KEY=$(openssl rand -hex 32)" >> .env   # administrators' key for writes (required)
+# administrators' key for writes (required); fills only an empty API_KEY=, so re-running is a no-op
+sed -i.bak "s/^API_KEY=\$/API_KEY=$(openssl rand -hex 32)/" .env && rm .env.bak
 docker compose up -d --build         # db (pgvector), migrate (one-off), then app
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
