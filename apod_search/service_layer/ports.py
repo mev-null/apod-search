@@ -6,7 +6,12 @@ from types import TracebackType
 from typing import Protocol, Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchPosition
+from apod_search.domain.model import (
+    AstronomyPicture,
+    EmbeddingMetadata,
+    PictureDraft,
+    SearchPosition,
+)
 
 
 class PictureRepository(Protocol):
@@ -29,12 +34,29 @@ class PictureRepository(Protocol):
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None: ...
 
+    async def count(self) -> int: ...
+
+    async def embedding_dimension(self) -> int:
+        """The dimension of the vectors the storage holds."""
+        ...
+
+
+class EmbeddingMetadataRepository(Protocol):
+    async def get(self) -> EmbeddingMetadata | None:
+        """The metadata of the stored vectors; None before any is saved."""
+        ...
+
+    async def save(self, metadata: EmbeddingMetadata) -> None: ...
+
 
 class UnitOfWork(Protocol):
     """One transaction. Leaving ``async with`` without ``commit()`` discards the changes."""
 
     @property
     def pictures(self) -> PictureRepository: ...
+
+    @property
+    def embedding_metadata(self) -> EmbeddingMetadataRepository: ...
 
     async def __aenter__(self) -> Self: ...
 
@@ -51,6 +73,9 @@ class UnitOfWork(Protocol):
 
 
 class Embedder(Protocol):
+    @property
+    def model_name(self) -> str: ...
+
     @property
     def dimension(self) -> int: ...
 

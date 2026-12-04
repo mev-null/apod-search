@@ -4,13 +4,13 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, literal, select, tuple_
+from sqlalchemy import func, literal, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apod_search.adapters.database import storage_errors
-from apod_search.adapters.orm import AstronomyPictureRecord
-from apod_search.domain.model import AstronomyPicture, SearchPosition
+from apod_search.adapters.orm import AstronomyPictureRecord, EmbeddingMetadataRecord
+from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, SearchPosition
 
 Record = AstronomyPictureRecord
 
@@ -77,6 +77,47 @@ class SqlAlchemyPictureRepository:
         with storage_errors():
             record = await self._session.get(Record, picture_id)
         return None if record is None else _to_entity(record)
+
+    async def count(self) -> int:
+        with storage_errors():
+            return await self._session.scalar(select(func.count()).select_from(Record)) or 0
+
+    async def embedding_dimension(self) -> int:
+        """Read from the catalog, where pgvector keeps a column's dimension as its typmod."""
+        stmt = text(
+            "SELECT atttypmod FROM pg_attribute"
+            " WHERE attrelid = to_regclass(:table) AND attname = :column"
+        ).bindparams(table=Record.__tablename__, column=Record.embedding.key)
+        with storage_errors():
+            return int(await self._session.scalar(stmt) or 0)
+
+
+class SqlAlchemyEmbeddingMetadataRepository:
+    """Runs inside the session of a unit of work; it never commits."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def get(self) -> EmbeddingMetadata | None:
+        with storage_errors():
+            record = await self._session.scalar(select(EmbeddingMetadataRecord))
+        if record is None:
+            return None
+        return EmbeddingMetadata(record.model_name, record.dimension, record.text_version)
+
+    async def save(self, metadata: EmbeddingMetadata) -> None:
+        values = {
+            "model_name": metadata.model_name,
+            "dimension": metadata.dimension,
+            "text_version": metadata.text_version,
+        }
+        stmt = insert(EmbeddingMetadataRecord).values(singleton=True, **values)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[EmbeddingMetadataRecord.singleton],
+            set_={**values, "updated_at": func.now()},
+        )
+        with storage_errors():
+            await self._session.execute(stmt)
 
 
 def _to_entity(record: AstronomyPictureRecord) -> AstronomyPicture:

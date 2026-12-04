@@ -7,9 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from apod_search.config import settings
 from apod_search.domain.errors import DomainError
-from apod_search.entrypoints.dependencies import get_embedder
+from apod_search.entrypoints.dependencies import get_embedder, get_unit_of_work
 from apod_search.entrypoints.errors import (
     handle_app_error,
     handle_http_exception,
@@ -19,6 +18,7 @@ from apod_search.entrypoints.errors import (
 )
 from apod_search.entrypoints.page_tokens import InvalidPageTokenError
 from apod_search.entrypoints.routers import health, pictures
+from apod_search.service_layer import services
 from apod_search.service_layer.errors import DependencyUnavailableError
 
 openapi_tags = [
@@ -36,15 +36,10 @@ openapi_tags = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Load the model once at startup (not at import time) and fail fast if its dimension does
-    # not match the database column.
+    # Load the model once at startup (not at import time) and fail fast unless the stored
+    # vectors were made by it: searching them with another model returns wrong results silently.
     embedder = await asyncio.to_thread(get_embedder)
-    if embedder.dimension != settings.EMBEDDING_DIM:
-        raise RuntimeError(
-            f"embedding model {settings.EMBEDDING_MODEL!r} produces "
-            f"{embedder.dimension}-d vectors, but EMBEDDING_DIM is {settings.EMBEDDING_DIM}; "
-            "changing the model needs a migration"
-        )
+    await services.check_embeddings(get_unit_of_work(), embedder)
     yield
 
 

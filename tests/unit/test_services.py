@@ -7,14 +7,17 @@ from uuid import uuid4
 import pytest
 
 from apod_search.domain.errors import PictureNotFoundError
-from apod_search.domain.model import AstronomyPicture, PictureDraft
+from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, PictureDraft
 from apod_search.service_layer import services
 from apod_search.service_layer.errors import (
+    EmbeddingMismatchError,
     PictureSourceUnavailableError,
     StorageUnavailableError,
 )
 from tests.conftest import FakeEmbedder
 from tests.unit.fakes import FakePictureRepository, FakePictureSource, FakeUnitOfWork
+
+FAKE_METADATA = services.current_embedding_metadata(FakeEmbedder())
 
 
 class RecordingEmbedder(FakeEmbedder):
@@ -59,7 +62,7 @@ async def test_upsert_resolves_same_day_duplicates_and_commits() -> None:
 
 async def test_upsert_keeps_the_id_of_an_existing_day() -> None:
     existing = stored(1, "old")
-    uow = FakeUnitOfWork(FakePictureRepository([existing]))
+    uow = FakeUnitOfWork(FakePictureRepository([existing]), FAKE_METADATA)
     (updated,) = await services.upsert_pictures([draft(1, "new")], uow, FakeEmbedder())
     assert updated.id == existing.id
     assert uow.pictures.rows[existing.id].title == "new"
@@ -137,3 +140,68 @@ async def test_import_keeps_the_pages_stored_before_a_source_failure() -> None:
             date(2025, 1, 1), date(2025, 1, 2), source, uow, FakeEmbedder()
         )
     assert {p.title for p in uow.pictures.rows.values()} == {"a"}
+
+
+async def test_first_upsert_records_how_the_vectors_are_made() -> None:
+    uow = FakeUnitOfWork()
+    await services.upsert_pictures([draft(1, "a")], uow, FakeEmbedder())
+    assert uow.embedding_metadata.metadata == EmbeddingMetadata("fake-embedder", 384, 1)
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        EmbeddingMetadata("another-model", 384, 1),
+        EmbeddingMetadata("fake-embedder", 384, 0),
+        None,  # pictures stored before metadata was recorded
+    ],
+)
+async def test_upsert_refuses_to_mix_vectors_made_another_way(
+    metadata: EmbeddingMetadata | None,
+) -> None:
+    existing = stored(1, "old")
+    uow = FakeUnitOfWork(FakePictureRepository([existing]), metadata)
+    with pytest.raises(EmbeddingMismatchError):
+        await services.upsert_pictures([draft(2, "new")], uow, FakeEmbedder())
+    assert uow.commits == 0
+    assert list(uow.pictures.rows) == [existing.id]
+
+
+async def test_check_embeddings_passes_on_matching_or_empty_storage() -> None:
+    await services.check_embeddings(FakeUnitOfWork(), FakeEmbedder())
+    uow = FakeUnitOfWork(FakePictureRepository([stored(1, "a")]), FAKE_METADATA)
+    await services.check_embeddings(uow, FakeEmbedder())
+
+
+async def test_check_embeddings_rejects_a_column_of_another_dimension() -> None:
+    uow = FakeUnitOfWork(FakePictureRepository(dimension=768))
+    with pytest.raises(EmbeddingMismatchError, match="768-d"):
+        await services.check_embeddings(uow, FakeEmbedder())
+
+
+async def test_reembed_replaces_every_vector_and_records_the_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(services, "REEMBED_BATCH_SIZE", 2)
+    old = [stored(d, f"day {d}") for d in (1, 2, 3)]
+    for p in old:
+        p.embedding = FakeEmbedder._one("made by another model")
+    uow = FakeUnitOfWork(FakePictureRepository(old), EmbeddingMetadata("another-model", 384, 1))
+    assert await services.reembed_pictures(uow, FakeEmbedder()) == 3
+    assert uow.commits == 1
+    assert uow.embedding_metadata.metadata == FAKE_METADATA
+    for p in old:
+        renewed = uow.pictures.rows[p.id]
+        assert renewed.embedding == FakeEmbedder._one(p.searchable_text)
+
+
+async def test_import_reads_nothing_when_the_stored_vectors_were_made_another_way() -> None:
+    source = FakePictureSource([[draft(2, "b")]])
+    uow = FakeUnitOfWork(
+        FakePictureRepository([stored(1, "a")]), EmbeddingMetadata("another-model", 384, 1)
+    )
+    with pytest.raises(EmbeddingMismatchError):
+        await services.import_pictures(
+            date(2025, 1, 2), date(2025, 1, 2), source, uow, FakeEmbedder()
+        )
+    assert source.requested == []

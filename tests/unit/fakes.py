@@ -12,16 +12,33 @@ from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from apod_search.domain.model import AstronomyPicture, PictureDraft, SearchPosition
+from apod_search.domain.model import (
+    AstronomyPicture,
+    EmbeddingMetadata,
+    PictureDraft,
+    SearchPosition,
+)
 from apod_search.service_layer.errors import PictureSourceUnavailableError
 
 
 class FakePictureRepository:
     def __init__(
-        self, pictures: Sequence[AstronomyPicture] = (), fail_with: Exception | None = None
+        self,
+        pictures: Sequence[AstronomyPicture] = (),
+        fail_with: Exception | None = None,
+        dimension: int = 384,
     ):
         self.rows: dict[UUID, AstronomyPicture] = {p.id: p for p in pictures}
         self.fail_with = fail_with
+        self.dimension = dimension
+
+    async def count(self) -> int:
+        self._maybe_fail()
+        return len(self.rows)
+
+    async def embedding_dimension(self) -> int:
+        self._maybe_fail()
+        return self.dimension
 
     async def upsert(self, pictures: Sequence[AstronomyPicture]) -> list[AstronomyPicture]:
         self._maybe_fail()
@@ -62,22 +79,45 @@ class FakePictureRepository:
             raise self.fail_with
 
 
-class FakeUnitOfWork:
-    """Records commits and rollbacks; leaving without commit() restores the repository."""
+class FakeEmbeddingMetadataRepository:
+    def __init__(self, metadata: EmbeddingMetadata | None = None) -> None:
+        self.metadata = metadata
 
-    def __init__(self, pictures: FakePictureRepository | None = None) -> None:
+    async def get(self) -> EmbeddingMetadata | None:
+        return self.metadata
+
+    async def save(self, metadata: EmbeddingMetadata) -> None:
+        self.metadata = metadata
+
+
+class FakeUnitOfWork:
+    """Records commits and rollbacks; leaving without commit() restores the repositories."""
+
+    def __init__(
+        self,
+        pictures: FakePictureRepository | None = None,
+        embedding_metadata: EmbeddingMetadata | None = None,
+    ) -> None:
         self._pictures = pictures or FakePictureRepository()
+        self._embedding_metadata = FakeEmbeddingMetadataRepository(embedding_metadata)
         self.commits = 0
         self.rollbacks = 0
-        self._snapshot: dict[UUID, AstronomyPicture] = {}
+        self._snapshot: tuple[dict[UUID, AstronomyPicture], EmbeddingMetadata | None] = ({}, None)
         self._committed = False
 
     @property
     def pictures(self) -> FakePictureRepository:
         return self._pictures
 
+    @property
+    def embedding_metadata(self) -> FakeEmbeddingMetadataRepository:
+        return self._embedding_metadata
+
+    def _take_snapshot(self) -> None:
+        self._snapshot = (dict(self._pictures.rows), self._embedding_metadata.metadata)
+
     async def __aenter__(self) -> Self:
-        self._snapshot = dict(self._pictures.rows)
+        self._take_snapshot()
         self._committed = False
         return self
 
@@ -93,11 +133,13 @@ class FakeUnitOfWork:
     async def commit(self) -> None:
         self.commits += 1
         self._committed = True
-        self._snapshot = dict(self._pictures.rows)
+        self._take_snapshot()
 
     async def rollback(self) -> None:
         self.rollbacks += 1
-        self._pictures.rows = dict(self._snapshot)
+        rows, metadata = self._snapshot
+        self._pictures.rows = dict(rows)
+        self._embedding_metadata.metadata = metadata
 
 
 class FakePictureSource:

@@ -22,6 +22,7 @@ def assert_problem(r: Response, status: int, code: str) -> dict[str, object]:
 
 
 class FailingEmbedder:
+    model_name = "failing"
     dimension = 384
 
     def __init__(self, error: Exception) -> None:

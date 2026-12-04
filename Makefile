@@ -9,7 +9,7 @@ ALEMBIC := DATABASE_URL=$(HOST_DATABASE_URL) uv run alembic -c apod_search/alemb
 DAYS ?= 30
 
 .DEFAULT_GOAL := help
-.PHONY: help env up dev down logs db psql test test-all lint fmt check migrate revision load
+.PHONY: help env up dev down logs db psql test test-all lint fmt check migrate revision load reembed
 
 help: ## Show this list
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -70,3 +70,6 @@ openapi: ## Write the API's OpenAPI document to frontend/openapi.json (the front
 
 load: ## Ingest the last DAYS (default 30) of APOD in a one-off container
 	docker compose run --rm ingest --days $(DAYS)
+
+reembed: ## Embed the stored pictures again with the configured model (after changing it)
+	docker compose run --rm ingest --reembed
