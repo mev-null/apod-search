@@ -10,10 +10,6 @@ the pictures whose descriptions mean that, not just the ones that contain those 
 
 FastAPI · SQLModel · PostgreSQL + pgvector (HNSW, cosine) · fastembed (ONNX, no GPU, no API key) · Alembic · Docker Compose
 
-> **Status:** the service is being brought back to a green build — see the
-> [tracking issue](https://github.com/mev-null/vector-search/issues/13). This README describes
-> the target behaviour; `tests/` is the executable version of it.
-
 ```bash
 curl -s localhost:8000/search \
   -H 'content-type: application/json' \
@@ -72,6 +68,8 @@ docker compose exec app python -m api.scripts.load_data --days 30
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 ```
 
+The same with the Makefile: `make up`, then `make load` (`make load DAYS=7` for another range).
+
 A free [NASA API key](https://api.nasa.gov/) lifts the `DEMO_KEY` limit (30 req/h) if you want
 to backfill years of pictures: set `NASA_API_KEY` in `.env` and pass `--start 2015-01-01`.
 
@@ -92,14 +90,27 @@ errors, never a `500`.
 
 ## Development
 
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, make. `make` alone lists
+every target.
+
 ```bash
-uv sync --group dev                  # Python 3.12+, uv
-docker compose up -d db              # a pgvector Postgres for the tests
-uv run pytest -m "not slow"          # contract suite (creates the apod_test database on first run)
-uv run pytest -m slow                # one test that downloads the real model (~90 MB) and checks 384-d
-uv run ruff format && uv run ruff check
-uv run alembic -c api/alembic.ini revision --autogenerate -m "describe change"
+uv sync --group dev                  # dev dependencies
+make dev                             # app with ./api mounted and uvicorn --reload (+ db)
+make logs                            # follow the app logs
+make test                            # contract suite (starts the db; creates apod_test on first run)
+make test-all                        # also the slow test: downloads the real model (~90 MB), checks 384-d
+make fmt                             # ruff format + auto-fix; `make lint` only checks
+make check                           # what CI runs: lint, alembic upgrade + check, tests
+make revision m="describe change"    # autogenerate a migration, then review it
+make migrate                         # apply migrations to the local database
+make psql                            # psql inside the db container
 ```
+
+`make dev` copies `docker-compose.override.yml.example` to `docker-compose.override.yml`
+(gitignored) on first use; edit the copy for personal settings. Host-side Alembic commands
+connect through `HOST_DATABASE_URL` (default `postgresql://apod:apod@localhost:5432/apod`),
+because `DATABASE_URL` in `.env` names the compose host `db`. Migration file names and
+`Create Date` are rendered in UTC (`timezone = UTC` in `api/alembic.ini`).
 
 Tests talk to a real PostgreSQL (`TEST_DATABASE_URL`, default
 `postgresql://apod:apod@localhost:5432/apod_test`) but never load the embedding model: the
@@ -116,13 +127,16 @@ Docker image.
 │   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
 │   ├── models.py          SQLModel: Apod (date unique, embedding vector(384), timestamptz)
 │   ├── schemas.py         request/response models (Pydantic v2)
-│   ├── crud.py            upsert_many, search (cosine distance), get/list/delete
+│   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
 │   ├── routers/           search.py, data.py, ops.py (health)
 │   ├── migrations/        Alembic (baseline creates the extension, table and HNSW index)
 │   └── scripts/load_data.py   APOD → POST /data, range query, batching, retries
 ├── tests/                 contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
+├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root
+├── entrypoint.sh          alembic upgrade head, then uvicorn
+├── Makefile               developer shortcuts (`make` lists them)
 └── .env.example           every variable, with defaults that work
 ```
 
