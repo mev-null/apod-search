@@ -3,12 +3,10 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from apod_search import schemas
-from apod_search.database import UnitOfWorkDep
 from apod_search.domain.errors import PictureNotFoundError
 from apod_search.domain.model import PictureDraft
-from apod_search.embeddings import EmbedderDep
-from apod_search.security import require_api_key
+from apod_search.entrypoints import schemas
+from apod_search.entrypoints.dependencies import EmbedderDep, UnitOfWorkDep, require_api_key
 from apod_search.service_layer import services
 
 router = APIRouter(prefix="/pictures", tags=["pictures"])
@@ -50,7 +48,10 @@ async def list_pictures(
     return await services.list_pictures(limit, offset, uow)
 
 
-@router.get("/{picture_id}", response_model=schemas.PictureRead)
+@router.get(
+    "/{picture_id}",
+    response_model=schemas.PictureRead,
+)
 async def get_picture(picture_id: UUID, uow: UnitOfWorkDep):
     try:
         return await services.get_picture(picture_id, uow)

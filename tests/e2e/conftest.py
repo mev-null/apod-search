@@ -18,8 +18,8 @@ def _empty_database(empty_database: None) -> None:
 @pytest.fixture
 async def client(fake_embedder: FakeEmbedder) -> AsyncIterator[AsyncClient]:
     """ASGI client with the embedding dependency stubbed. Lifespan is intentionally not run."""
-    from apod_search.embeddings import get_embedder
-    from apod_search.main import app
+    from apod_search.entrypoints.app import app
+    from apod_search.entrypoints.dependencies import get_embedder
 
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
     try:

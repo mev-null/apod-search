@@ -8,9 +8,10 @@ Locally the database is ``docker compose up -d db`` and, if needed,
 ``pgvector/pgvector:pg16`` service container. The database named in the URL is created on first
 run if it does not exist.
 
-The embedding model is never loaded here. ``apod_search.embeddings.get_embedder`` is overridden
-with a deterministic offline fake, so the tests exercise ordering, idempotency and dimension
-handling without a model download. The single test that loads the real model is marked ``slow``.
+The embedding model is never loaded here. ``get_embedder`` (apod_search.entrypoints.dependencies)
+is overridden with a deterministic offline fake, so the tests exercise ordering, idempotency and
+dimension handling without a model download. The single test that loads the real model is
+marked ``slow``.
 
 Environment variables are set *before* ``apod_search.*`` is imported because settings are read
 at import time; every ``apod_search`` import below therefore happens inside fixtures.

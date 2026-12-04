@@ -55,11 +55,11 @@ typeCheckingMode = "standard"
 root_package = "apod_search"
 include_external_packages = true
 
-# entrypoints joins as the outermost layer when it is introduced.
 [[tool.importlinter.contracts]]
 name = "Layers depend inwards only"
 type = "layers"
 layers = [
+    "apod_search.entrypoints",
     "apod_search.adapters",
     "apod_search.service_layer",
     "apod_search.domain",
@@ -77,10 +77,6 @@ forbidden_modules = [
     "pgvector",
     "fastembed",
     "apod_search.config",
-    "apod_search.database",
-    "apod_search.embeddings",
-    "apod_search.schemas",
-    "apod_search.routers",
     "apod_search.main",
 ]
 

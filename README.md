@@ -121,17 +121,16 @@ Docker image.
 ```
 .
 ├── apod_search/
-│   ├── main.py            FastAPI app, lifespan (model warm-up + dimension check), routers
+│   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
 │   ├── config.py          pydantic-settings: DB URLs, API_KEY, EMBEDDING_*
-│   ├── database.py        FastAPI dependency: get_unit_of_work()
-│   ├── embeddings.py      FastAPI dependency: get_embedder()
 │   ├── domain/            entities and business rules: plain dataclasses, standard library only
 │   ├── service_layer/     services.py (ingest/search/list/get/delete use cases),
 │   │                      ports.py (PictureRepository, UnitOfWork, Embedder as Protocols), errors.py
 │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
 │   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed)
-│   ├── schemas.py         request/response models (Pydantic v2)
-│   ├── routers/           search.py, pictures.py, health.py
+│   ├── entrypoints/       app.py (FastAPI app, lifespan: model warm-up + dimension check),
+│   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
+│   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health)
 │   └── migrations/        Alembic (baseline creates the extension, table and HNSW index)
 ├── loader/                ingest CLI, a separate HTTP client of the API
 │   ├── load_data.py       APOD → POST /pictures, range query, batching, retries

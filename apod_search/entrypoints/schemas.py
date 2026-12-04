@@ -1,3 +1,5 @@
+"""HTTP request and response models (Pydantic). Converted to and from the domain by the routers."""
+
 import datetime as dt
 from uuid import UUID
 
