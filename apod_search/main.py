@@ -4,15 +4,15 @@ from fastapi import FastAPI
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.embeddings import get_embedder
-from api.routers import data, ops, search
-from api.settings import settings
+from apod_search.config import settings
+from apod_search.embeddings import get_embedder
+from apod_search.routers import health, pictures, search
 
 openapi_tags = [
-    {"name": "search", "description": "意味の近い APOD の項目を検索する"},
+    {"name": "search", "description": "意味の近い APOD の写真を検索する"},
     {
-        "name": "data",
-        "description": "APOD の項目の登録・取得・削除 (登録と削除は API キーで保護できる)",
+        "name": "pictures",
+        "description": "APOD の写真の登録・取得・削除 (登録と削除は API キーで保護できる)",
         "externalDocs": {
             "description": "APOD Archive",
             "url": "https://apod.nasa.gov/apod/archivepix.html",
@@ -52,5 +52,5 @@ def read_root():
 
 
 app.include_router(search.router)
-app.include_router(data.router)
-app.include_router(ops.router)
+app.include_router(pictures.router)
+app.include_router(health.router)

@@ -36,7 +36,7 @@ target-version = "py312"
 src = ["."]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "N", "A"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

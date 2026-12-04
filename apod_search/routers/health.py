@@ -2,7 +2,7 @@ from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
-from api.database import DbSession
+from apod_search.database import DbSession
 
 router = APIRouter(tags=["ops"])
 

@@ -7,19 +7,19 @@ text match has cosine distance 0 (score 1.0) and unrelated texts sit near 0.
 import pytest
 from httpx import AsyncClient
 
-from tests.conftest import apod
+from tests.conftest import picture
 
 DOCS = [
-    apod("2025-01-01", "Galaxy", "A spiral galaxy seen face-on with bright blue arms"),
-    apod("2025-01-02", "Aurora", "Green aurora curtains over a frozen lake in Iceland"),
-    apod("2025-01-03", "Saturn", "Saturn's rings photographed in infrared by Cassini"),
+    picture("2025-01-01", "Galaxy", "A spiral galaxy seen face-on with bright blue arms"),
+    picture("2025-01-02", "Aurora", "Green aurora curtains over a frozen lake in Iceland"),
+    picture("2025-01-03", "Saturn", "Saturn's rings photographed in infrared by Cassini"),
 ]
-RESULT_KEYS = {"id", "title", "explanation", "url", "date", "score"}
+RESULT_KEYS = {"id", "title", "explanation", "image_url", "published_on", "score"}
 
 
 @pytest.fixture
 async def seeded(client: AsyncClient) -> AsyncClient:
-    r = await client.post("/data", json=DOCS)
+    r = await client.post("/pictures", json=DOCS)
     assert r.status_code == 201, r.text
     return client
 
@@ -44,8 +44,8 @@ async def test_limit_is_respected(seeded: AsyncClient) -> None:
 
 
 async def test_default_limit_is_ten(client: AsyncClient) -> None:
-    docs = [apod(f"2025-02-{d:02d}", f"doc {d}") for d in range(1, 13)]
-    assert (await client.post("/data", json=docs)).status_code == 201
+    docs = [picture(f"2025-02-{d:02d}", f"doc {d}") for d in range(1, 13)]
+    assert (await client.post("/pictures", json=docs)).status_code == 201
     r = await client.post("/search", json={"query": "anything"})
     assert len(r.json()) == 10
 

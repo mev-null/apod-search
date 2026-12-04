@@ -21,8 +21,8 @@ curl -s localhost:8000/search \
     "id": "0192a9c4-3e6b-7d1a-9f1e-2b0c8e5a7d21",
     "title": "NGC 1232: A Grand Design Spiral Galaxy",
     "explanation": "Galaxies are fascinating not only for what is visible, but for what is invisible ...",
-    "url": "https://apod.nasa.gov/apod/image/2501/NGC1232_VLT_960.jpg",
-    "date": "2025-01-14",
+    "image_url": "https://apod.nasa.gov/apod/image/2501/NGC1232_VLT_960.jpg",
+    "published_on": "2025-01-14",
     "score": 0.71
   }
 ]
@@ -32,21 +32,21 @@ curl -s localhost:8000/search \
 
 ```mermaid
 flowchart LR
-    subgraph ingest["Ingest (api/scripts/load_data.py)"]
-        NASA["NASA APOD API<br/>start_date … end_date"] -->|images only| POST["POST /data"]
+    subgraph ingest["Ingest (apod_search/scripts/load_data.py)"]
+        NASA["NASA APOD API<br/>start_date … end_date"] -->|images only| POST["POST /pictures"]
     end
-    subgraph api["FastAPI (api/)"]
+    subgraph api["FastAPI (apod_search/)"]
         POST --> EMB["fastembed<br/>all-MiniLM-L6-v2 · 384-d · L2-normalised"]
         Q["POST /search {query, limit}"] --> EMB
-        EMB -->|upsert on date| PG[("PostgreSQL 16 + pgvector<br/>apod(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
+        EMB -->|upsert on published_on| PG[("PostgreSQL 16 + pgvector<br/>astronomy_pictures(embedding vector(384))<br/>HNSW · vector_cosine_ops")]
         EMB -->|"ORDER BY embedding <=> q LIMIT n"| PG
-        PG --> RES["[{title, url, date, explanation, score}]"]
+        PG --> RES["[{title, image_url, published_on, explanation, score}]"]
     end
 ```
 
 1. **Ingest** — one request to the APOD API for a date range, keep `media_type == "image"`, embed
-   each `explanation`, and upsert on `date` (APOD publishes one picture per day, so `date` is the
-   natural key; re-running the loader never duplicates).
+   each `explanation`, and upsert on `published_on` (APOD publishes one picture per day, so the
+   publication date is the natural key; re-running the loader never duplicates).
 2. **Query** — embed the query with the *same* model instance (one `Embedder` dependency for both
    paths, so read and write can never drift), then `ORDER BY embedding <=> :q` — cosine distance
    served by an HNSW index. `score = 1 − distance`.
@@ -63,7 +63,7 @@ docker compose up -d --build         # db (pgvector) + app; migrations run on bo
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
 # Load the last 30 days of pictures (DEMO_KEY is fine for this — it is one request)
-docker compose exec app python -m api.scripts.load_data --days 30
+docker compose exec app python -m apod_search.scripts.load_data --days 30
 
 open http://localhost:8000/docs      # interactive API docs (Swagger UI)
 ```
@@ -79,12 +79,12 @@ to backfill years of pictures: set `NASA_API_KEY` in `.env` and pass `--start 20
 |---|---|---|---|
 | `GET` | `/health` | – | `{"status":"ok","db":"ok"}`, `503` if the DB is unreachable |
 | `POST` | `/search` | `{"query": str, "limit": 1‑100 = 10}` | results ordered by similarity, each with `score` |
-| `POST` | `/data` | `[{title, explanation, url, date}]` | `201` created/updated rows — **upsert on `date`**, one transaction |
-| `GET` | `/data` | `?limit=1‑100&offset=0` | rows, newest `date` first |
-| `GET` | `/data/{id}` | – | one row or `404` |
-| `DELETE` | `/data/{id}` | – | `204` or `404` |
+| `POST` | `/pictures` | `[{title, explanation, image_url, published_on}]` | `201` created/updated rows — **upsert on `published_on`**, one transaction |
+| `GET` | `/pictures` | `?limit=1‑100&offset=0` | rows, newest `published_on` first |
+| `GET` | `/pictures/{picture_id}` | – | one row or `404` |
+| `DELETE` | `/pictures/{picture_id}` | – | `204` or `404` |
 
-Write endpoints (`POST /data`, `DELETE /data/{id}`) require the header `X-API-Key` when `API_KEY`
+Write endpoints (`POST /pictures`, `DELETE /pictures/{picture_id}`) require the header `X-API-Key` when `API_KEY`
 is set in the environment; leave it empty for local use. Invalid input is a `422` with field
 errors, never a `500`.
 
@@ -95,7 +95,7 @@ every target.
 
 ```bash
 uv sync --group dev                  # dev dependencies
-make dev                             # app with ./api mounted and uvicorn --reload (+ db)
+make dev                             # app with ./apod_search mounted and uvicorn --reload (+ db)
 make logs                            # follow the app logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
 make test-all                        # also the slow test: downloads the real model (~90 MB), checks 384-d
@@ -110,7 +110,7 @@ make psql                            # psql inside the db container
 (gitignored) on first use; edit the copy for personal settings. Host-side Alembic commands
 connect through `HOST_DATABASE_URL` (default `postgresql://apod:apod@localhost:5432/apod`),
 because `DATABASE_URL` in `.env` names the compose host `db`. Migration file names and
-`Create Date` are rendered in UTC (`timezone = UTC` in `api/alembic.ini`).
+`Create Date` are rendered in UTC (`timezone = UTC` in `apod_search/alembic.ini`).
 
 Tests talk to a real PostgreSQL (`TEST_DATABASE_URL`, default
 `postgresql://apod:apod@localhost:5432/apod_test`) but never load the embedding model: the
@@ -120,18 +120,18 @@ Docker image.
 
 ```
 .
-├── api/
+├── apod_search/
 │   ├── main.py            FastAPI app, lifespan (model warm-up + dimension check), routers
-│   ├── settings.py        pydantic-settings: DB URLs, NASA_API_KEY, API_KEY, EMBEDDING_*
+│   ├── config.py          pydantic-settings: DB URLs, NASA_API_KEY, API_KEY, EMBEDDING_*
 │   ├── database.py        async engine + session dependency (asyncpg)
 │   ├── embeddings.py      Embedder protocol, fastembed implementation, get_embedder()
-│   ├── models.py          SQLModel: Apod (date unique, embedding vector(384), timestamptz)
+│   ├── models.py          SQLModel: AstronomyPicture (published_on unique, embedding vector(384), timestamptz)
 │   ├── schemas.py         request/response models (Pydantic v2)
 │   ├── crud.py            upsert_items, search (cosine distance), get/list/delete
-│   ├── routers/           search.py, data.py, ops.py (health)
+│   ├── routers/           search.py, pictures.py, health.py
 │   ├── migrations/        Alembic (baseline creates the extension, table and HNSW index)
-│   └── scripts/load_data.py   APOD → POST /data, range query, batching, retries
-├── tests/                 contract suite (httpx ASGI client, real Postgres, fake embedder)
+│   └── scripts/load_data.py   APOD → POST /pictures, range query, batching, retries
+├── tests/                 e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector) + app; app runs `alembic upgrade head` on boot
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Dockerfile             python:3.12-slim + uv, non-root
@@ -149,7 +149,7 @@ Docker image.
 - **Cosine + HNSW** — embeddings are L2-normalised on write, the query uses `<=>`
   (`cosine_distance`) and the index is built with `vector_cosine_ops`; operator and opclass must
   match or Postgres falls back to a sequential scan.
-- **Upsert on `date`** — ingest is idempotent and atomic (one transaction per batch), so a
+- **Upsert on `published_on`** — ingest is idempotent and atomic (one transaction per batch), so a
   half-failed load never leaves partial rows.
 - **Migrations on boot** — the container entrypoint runs `alembic upgrade head` before uvicorn;
   CI runs `alembic check` so the models and the migrations cannot drift.

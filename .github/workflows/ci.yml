@@ -36,16 +36,16 @@ jobs:
         run: uv sync --group dev
 
       - name: Format check (ruff)
-        run: uv run ruff format --check api tests
+        run: uv run ruff format --check apod_search tests
 
       - name: Lint (ruff)
-        run: uv run ruff check api tests
+        run: uv run ruff check apod_search tests
 
       - name: Migrate (alembic upgrade head)
-        run: uv run alembic -c api/alembic.ini upgrade head
+        run: uv run alembic -c apod_search/alembic.ini upgrade head
 
       - name: Schema drift (alembic check)
-        run: uv run alembic -c api/alembic.ini check
+        run: uv run alembic -c apod_search/alembic.ini check
 
       - name: Test
         run: uv run pytest -m "not slow" -q

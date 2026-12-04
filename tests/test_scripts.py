@@ -1,4 +1,4 @@
-"""api.scripts.load_data — pure helpers only; no network (issue #12)."""
+"""apod_search.scripts.load_data — pure helpers only; no network (issue #12)."""
 
 from datetime import date
 
@@ -7,7 +7,7 @@ import pytest
 
 @pytest.fixture
 def mod():
-    from api.scripts import load_data
+    from apod_search.scripts import load_data
 
     return load_data
 
@@ -49,7 +49,9 @@ def test_keep_images_filters_and_projects(mod) -> None:
         {"date": "2025-01-03", "title": "no explanation", "url": "u", "media_type": "image"},
     ]
     kept = mod.keep_images(raw)
-    assert kept == [{"date": "2025-01-01", "title": "A", "explanation": "e", "url": "u"}]
+    assert kept == [
+        {"published_on": "2025-01-01", "title": "A", "explanation": "e", "image_url": "u"}
+    ]
 
 
 def test_batched(mod) -> None:

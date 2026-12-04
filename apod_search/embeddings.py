@@ -1,6 +1,6 @@
 """Text embedding: the single place where the model is obtained.
 
-Both the write path (POST /data) and the read path (/search) receive the embedder through
+Both the write path (POST /pictures) and the read path (/search) receive the embedder through
 ``Depends(get_embedder)``, so they always use the same model, and tests can replace it with
 ``app.dependency_overrides[get_embedder]``.
 """
@@ -11,7 +11,7 @@ from typing import Annotated, Protocol
 
 from fastapi import Depends
 
-from api.settings import settings
+from apod_search.config import settings
 
 
 class Embedder(Protocol):
