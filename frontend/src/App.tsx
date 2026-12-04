@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { Item } from "./api/pictures";
 import { DetailPanel } from "./components/DetailPanel";
@@ -7,18 +7,21 @@ import { PictureGrid } from "./components/PictureGrid";
 import { SearchBox } from "./components/SearchBox";
 import { usePictures } from "./hooks/usePictures";
 import { useSearchQuery } from "./hooks/useSearchQuery";
+import { pickSuggestions } from "./suggestions";
 import { collapseInto, expandFrom } from "./viewTransition";
 
 const PAGE_SIZE = 20;
 // Home: the newest picture, then this many past ones until more are asked for.
 const HOME_PAST_PICTURES = 5;
-const EXAMPLES = ["spiral galaxy", "aurora over a frozen lake", "comet tail", "Saturn's rings"];
+const SUGGESTION_COUNT = 4;
 
 export function App() {
   const [query, search] = useSearchQuery();
   const home = query === "";
   const pictures = usePictures(query, home ? 1 + HOME_PAST_PICTURES : PAGE_SIZE, PAGE_SIZE);
   const [selected, setSelected] = useState<Item | null>(null);
+  // Drawn again each time the home page is shown.
+  const suggestions = useMemo(() => (home ? pickSuggestions(SUGGESTION_COUNT) : []), [home]);
   // The image the open picture was chosen from, which it grows from and shrinks back into.
   const origin = useRef<HTMLElement | null>(null);
   const open = useCallback((item: Item, from: HTMLElement | null) => {
@@ -47,7 +50,7 @@ export function App() {
           <p className="tagline">NASA Astronomy Picture of the Day の写真検索</p>
           <SearchBox query={query} onSearch={goTo} large autoFocus />
           <div className="chips" aria-label="検索の例">
-            {EXAMPLES.map((example) => (
+            {suggestions.map((example) => (
               <button key={example} type="button" className="chip" onClick={() => goTo(example)}>
                 {example}
               </button>
