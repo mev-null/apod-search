@@ -199,6 +199,11 @@ Docker image.
   `<=>` (`cosine_distance`) over every row. APOD adds one picture a day (about 11,000 in all), and
   an exact scan of 11,000 rows takes about 12 ms. An HNSW index returns at most `hnsw.ef_search`
   (40 by default) rows per query, which would cut pages of up to 100 results short.
+- **Embedding concurrency** — the model already spreads one call over the CPU cores, so calls
+  running side by side only compete for them. At most `EMBEDDING_CONCURRENCY` (default 2) calls run
+  the model at once per process; the rest wait. Measured locally with 64 concurrent searches
+  (4 vCPU): 58 req/s and p95 1.3 s without a limit, 83 req/s and p95 0.9 s with 2. The best value
+  depends on the CPU, so measure again where it runs.
 - **Upsert on `published_on`** — ingest is idempotent and atomic (one transaction per batch), so a
   half-failed load never leaves partial rows.
 - **Migrations as a separate step** — a one-off `migrate` container runs `alembic upgrade head`

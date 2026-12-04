@@ -20,6 +20,7 @@ def test_defaults(make_settings) -> None:
     assert s.EMBEDDING_DIM == 384
     assert s.EMBEDDING_MODEL == "BAAI/bge-small-en-v1.5"
     assert s.SEARCH_MIN_SCORE == 0.5
+    assert s.EMBEDDING_CONCURRENCY == 2
     assert s.DEBUG is False
 
 

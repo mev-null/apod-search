@@ -87,3 +87,10 @@ async def test_results_at_or_below_the_minimum_score_are_left_out(seeded: AsyncC
     body = r.json()
     assert [hit["picture"]["title"] for hit in body["results"]] == ["Aurora"]
     assert body["nextPageToken"] == ""
+
+
+async def test_query_longer_than_the_limit_is_rejected(client: AsyncClient) -> None:
+    from apod_search.entrypoints.routers.pictures import MAX_QUERY_LENGTH
+
+    r = await client.get(SEARCH, params={"query": "a" * (MAX_QUERY_LENGTH + 1)})
+    assert r.status_code == 422
