@@ -5,13 +5,11 @@ __pycache__/
 .python-version
 
 # --- Virtual Environments (uv / venv) ---
-# uv が作成する仮想環境
 .venv/
 venv/
 env/
 
 # --- Environment & Security ---
-# パスワードやAPIキーが含まれるため絶対コミットしない
 .env
 .env.*
 !.env.example
@@ -39,3 +37,18 @@ docker-compose.override.yml
 output/
 downloads/
 data/
+# --- Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
