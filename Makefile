@@ -19,7 +19,7 @@ help: ## Show this list
 env: ## Create .env from .env.example if it does not exist
 	@test -f .env || cp .env.example .env
 
-up: env ## Build and start db + app (the migrate service runs first)
+up: env ## Build and start db + api + web (the migrate service runs first)
 	docker compose up -d --build
 
 dev: env ## Same as up, with the source mounted and uvicorn --reload
@@ -29,8 +29,8 @@ dev: env ## Same as up, with the source mounted and uvicorn --reload
 down: ## Stop and remove the containers (the database volume is kept)
 	docker compose down
 
-logs: ## Follow the app logs
-	docker compose logs -f app
+logs: ## Follow the api logs
+	docker compose logs -f api
 
 db: env ## Start only the database
 	docker compose up -d --wait db

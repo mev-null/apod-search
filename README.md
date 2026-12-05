@@ -63,7 +63,7 @@ Requirements: Docker with the compose plugin. No GPU, no API key for searching.
 
 ```bash
 cp .env.example .env                 # defaults work out of the box
-docker compose up -d --build         # db (pgvector), migrate (one-off), app, web (frontend)
+docker compose up -d --build         # db (pgvector), migrate (one-off), api, web (frontend)
 curl -s localhost:8000/health        # {"status":"ok","db":"ok"}
 
 # Ingest the last 30 days of pictures in a one-off container (no NASA API key needed)
@@ -114,8 +114,8 @@ every target.
 
 ```bash
 uv sync --directory backend --group dev   # dev dependencies (the Python project is backend/)
-make dev                             # app with ./backend/apod_search mounted and uvicorn --reload (+ db)
-make logs                            # follow the app logs
+make dev                             # api with ./backend/apod_search mounted and uvicorn --reload (+ db)
+make logs                            # follow the api logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
 make test-all                        # also the slow test: downloads the real model (~70 MB), checks 384-d
 make fmt                             # ruff format + auto-fix; `make lint` only checks
@@ -177,7 +177,7 @@ Docker image.
 │   ├── Dockerfile         python:3.12-slim + uv, non-root
 │   └── entrypoint.sh      uvicorn (migrations are not run here)
 ├── frontend/              React + TypeScript (Vite); openapi.json → generated types; Dockerfile + nginx.conf
-├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app,
+├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), api,
 │                          web (frontend), ingest (one-off, `tools` profile)
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
 ├── Makefile               developer shortcuts (`make` lists them)

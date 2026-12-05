@@ -1,7 +1,7 @@
 # Development overrides. Copy to docker-compose.override.yml (gitignored);
 # `docker compose up` merges it automatically.
 services:
-  app:
+  api:
     # live source + auto-reload; arguments are appended to uvicorn by entrypoint.sh
     volumes:
       - ./backend/apod_search:/app/apod_search
