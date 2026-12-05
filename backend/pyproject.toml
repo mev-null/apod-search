@@ -1,5 +1,5 @@
 [project]
-name = "apod-vector-search"
+name = "apod-search"
 version = "0.2.0"
 description = "Semantic search API over NASA's Astronomy Picture of the Day archive — FastAPI, SQLAlchemy, PostgreSQL/pgvector, fastembed"
 license = "MIT"

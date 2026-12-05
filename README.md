@@ -1,6 +1,6 @@
 # NASA APOD Semantic Search
 
-[![CI](https://github.com/mev-null/vector-search/actions/workflows/ci.yml/badge.svg)](https://github.com/mev-null/vector-search/actions/workflows/ci.yml)
+[![CI](https://github.com/mev-null/apod-search/actions/workflows/ci.yml/badge.svg)](https://github.com/mev-null/apod-search/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)
 ![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-blue.svg)
 ![Terraform: AWS](https://img.shields.io/badge/Terraform-AWS-blue.svg)
