@@ -45,7 +45,6 @@ def test_search_hit_score_is_one_minus_cosine_distance(distance: float, score: f
         title="t",
         explanation="e",
         image_url="u",
-        embedding=[1.0, 0.0],
     )
     hit = SearchHit(picture, distance)
     assert hit.picture is picture

@@ -7,7 +7,12 @@ from uuid import uuid4
 import pytest
 
 from apod_search.domain.errors import PictureNotFoundError
-from apod_search.domain.model import AstronomyPicture, EmbeddingMetadata, PictureDraft
+from apod_search.domain.model import (
+    AstronomyPicture,
+    EmbeddedPicture,
+    EmbeddingMetadata,
+    PictureDraft,
+)
 from apod_search.service_layer import services
 from apod_search.service_layer.errors import (
     EmbeddingMismatchError,
@@ -38,14 +43,16 @@ def draft(day: int, title: str, explanation: str | None = None) -> PictureDraft:
     )
 
 
-def stored(day: int, title: str) -> AstronomyPicture:
-    return AstronomyPicture(
-        id=uuid4(),
-        published_on=date(2025, 1, day),
-        title=title,
-        explanation=f"{title} explanation",
-        image_url=f"https://example.invalid/{day}.jpg",
-        embedding=FakeEmbedder._one(f"{title} explanation"),
+def stored(day: int, title: str) -> EmbeddedPicture:
+    return EmbeddedPicture(
+        AstronomyPicture(
+            id=uuid4(),
+            published_on=date(2025, 1, day),
+            title=title,
+            explanation=f"{title} explanation",
+            image_url=f"https://example.invalid/{day}.jpg",
+        ),
+        FakeEmbedder._one(f"{title} explanation"),
     )
 
 
@@ -57,15 +64,15 @@ async def test_upsert_resolves_same_day_duplicates_and_commits() -> None:
     assert [p.title for p in result] == ["second", "other"]
     assert embedder.calls == [["second\n\nsecond explanation", "other\n\nother explanation"]]
     assert uow.commits == 1
-    assert {p.title for p in uow.pictures.rows.values()} == {"second", "other"}
+    assert {r.picture.title for r in uow.pictures.rows.values()} == {"second", "other"}
 
 
 async def test_upsert_keeps_the_id_of_an_existing_day() -> None:
     existing = stored(1, "old")
     uow = FakeUnitOfWork(FakePictureRepository([existing]), FAKE_METADATA)
     (updated,) = await services.upsert_pictures([draft(1, "new")], uow, FakeEmbedder())
-    assert updated.id == existing.id
-    assert uow.pictures.rows[existing.id].title == "new"
+    assert updated.id == existing.picture.id
+    assert uow.pictures.rows[existing.picture.id].picture.title == "new"
 
 
 async def test_upsert_of_nothing_neither_embeds_nor_opens_a_transaction() -> None:
@@ -111,9 +118,9 @@ async def test_list_pictures_newest_first_with_paging() -> None:
 
 
 async def test_get_picture_returns_it_or_raises_not_found() -> None:
-    picture = stored(1, "x")
-    uow = FakeUnitOfWork(FakePictureRepository([picture]))
-    assert await services.get_picture(picture.id, uow) == picture
+    row = stored(1, "x")
+    uow = FakeUnitOfWork(FakePictureRepository([row]))
+    assert await services.get_picture(row.picture.id, uow) == row.picture
     missing = uuid4()
     with pytest.raises(PictureNotFoundError) as excinfo:
         await services.get_picture(missing, uow)
@@ -129,7 +136,7 @@ async def test_import_upserts_each_page_in_its_own_transaction() -> None:
     assert count == 3
     assert source.requested == [(date(2025, 1, 1), date(2025, 1, 3))]
     assert uow.commits == 2
-    assert {p.title for p in uow.pictures.rows.values()} == {"a", "b", "c"}
+    assert {r.picture.title for r in uow.pictures.rows.values()} == {"a", "b", "c"}
 
 
 async def test_import_keeps_the_pages_stored_before_a_source_failure() -> None:
@@ -139,7 +146,7 @@ async def test_import_keeps_the_pages_stored_before_a_source_failure() -> None:
         await services.import_pictures(
             date(2025, 1, 1), date(2025, 1, 2), source, uow, FakeEmbedder()
         )
-    assert {p.title for p in uow.pictures.rows.values()} == {"a"}
+    assert {r.picture.title for r in uow.pictures.rows.values()} == {"a"}
 
 
 async def test_first_upsert_records_how_the_vectors_are_made() -> None:
@@ -164,7 +171,7 @@ async def test_upsert_refuses_to_mix_vectors_made_another_way(
     with pytest.raises(EmbeddingMismatchError):
         await services.upsert_pictures([draft(2, "new")], uow, FakeEmbedder())
     assert uow.commits == 0
-    assert list(uow.pictures.rows) == [existing.id]
+    assert list(uow.pictures.rows) == [existing.picture.id]
 
 
 async def test_check_embeddings_passes_on_matching_or_empty_storage() -> None:
@@ -183,9 +190,10 @@ async def test_reembed_replaces_every_vector_and_records_the_metadata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(services, "REEMBED_BATCH_SIZE", 2)
-    old = [stored(d, f"day {d}") for d in (1, 2, 3)]
-    for p in old:
-        p.embedding = FakeEmbedder._one("made by another model")
+    old = [
+        EmbeddedPicture(stored(d, f"day {d}").picture, FakeEmbedder._one("made by another model"))
+        for d in (1, 2, 3)
+    ]
     uow = FakeUnitOfWork(FakePictureRepository(old), EmbeddingMetadata("another-model", 384, 1))
     progress: list[tuple[int, int]] = []
     count = await services.reembed_pictures(
@@ -194,9 +202,9 @@ async def test_reembed_replaces_every_vector_and_records_the_metadata(
     assert count == 3
     assert uow.commits == 1
     assert uow.embedding_metadata.metadata == FAKE_METADATA
-    for p in old:
-        renewed = uow.pictures.rows[p.id]
-        assert renewed.embedding == FakeEmbedder._one(p.searchable_text)
+    for row in old:
+        renewed = uow.pictures.rows[row.picture.id]
+        assert renewed.embedding == FakeEmbedder._one(row.picture.searchable_text)
     assert progress == [(2, 3), (3, 3)]
 
 
