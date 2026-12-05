@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/mev-null/vector-search/actions/workflows/ci.yml/badge.svg)](https://github.com/mev-null/vector-search/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)
+![TypeScript 5.9](https://img.shields.io/badge/TypeScript-5.9-blue.svg)
+![Terraform: AWS](https://img.shields.io/badge/Terraform-AWS-blue.svg)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Search NASA's [Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix.html) archive
