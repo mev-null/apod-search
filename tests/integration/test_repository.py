@@ -171,3 +171,27 @@ async def test_reads_after_an_upsert_in_the_same_unit_of_work_see_the_update(
     assert [p.title for p in listed] == ["new"]
     assert found.title == "new"
 
+
+async def test_get_and_list_do_not_read_the_vector(uow: SqlAlchemyUnitOfWork) -> None:
+    from sqlalchemy import event
+
+    from apod_search.adapters.database import engine
+
+    statements: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+        statements.append(statement)
+
+    async with uow:
+        (stored,) = await uow.pictures.upsert([picture(1, "a")])
+        await uow.commit()
+    event.listen(engine.sync_engine, "before_cursor_execute", record)
+    try:
+        async with uow:
+            await uow.pictures.get(stored.id)
+            await uow.pictures.list(limit=10, before=None)
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record)
+    selects = [s for s in statements if s.lstrip().upper().startswith("SELECT")]
+    assert len(selects) == 2
+    assert not any("embedding" in s for s in selects)
