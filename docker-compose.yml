@@ -1,3 +1,5 @@
+name: apod-search
+
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -19,7 +21,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: vector-search-api
+    image: apod-search-api
     env_file: .env
     entrypoint: ["alembic", "-c", "apod_search/alembic.ini", "upgrade", "head"]
     depends_on:
@@ -30,7 +32,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: vector-search-api
+    image: apod-search-api
     restart: unless-stopped
     env_file: .env
     ports:
@@ -45,7 +47,7 @@ services:
   web:
     build:
       context: ./frontend
-    image: vector-search-web
+    image: apod-search-web
     restart: unless-stopped
     ports:
       - "8080:80"
@@ -55,7 +57,7 @@ services:
 
   # One-off: `docker compose run --rm ingest --days 30`; the profile keeps it out of `up`.
   ingest:
-    image: vector-search-api
+    image: apod-search-api
     profiles: ["tools"]
     env_file: .env
     entrypoint: ["python", "-m", "apod_search.entrypoints.cli"]

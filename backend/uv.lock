@@ -54,7 +54,7 @@ wheels = [
 ]
 
 [[package]]
-name = "apod-vector-search"
+name = "apod-search"
 version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
