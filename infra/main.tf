@@ -2,12 +2,6 @@ provider "aws" {
   region = "ap-southeast-2"
 }
 
-variable "server_port" {
-  type        = number
-  default     = 8080
-  description = "The port the server will use for HTTP requests"
-}
-
 data "aws_ssm_parameter" "al2023" {
   name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
 }
