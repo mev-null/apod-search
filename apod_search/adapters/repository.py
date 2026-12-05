@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import func, literal, select, text, tuple_
+from sqlalchemy import RowMapping, func, literal, select, text, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,36 +49,41 @@ class SqlAlchemyPictureRepository:
             },
         ).returning(*_PICTURE_COLUMNS)
         with storage_errors():
-            rows = (await self._session.execute(stmt)).all()
-        return [AstronomyPicture(**row._asdict()) for row in rows]
+            rows = (await self._session.execute(stmt)).mappings().all()
+        return [_to_entity(row) for row in rows]
 
     async def search(
         self, embedding: Sequence[float], limit: int, after: SearchPosition | None
     ) -> list[tuple[AstronomyPicture, float]]:
         # Exact: every row is compared, so every page is complete.
         distance = Record.embedding.cosine_distance(list(embedding))
-        stmt = select(Record, distance.label("distance")).order_by(distance, Record.id).limit(limit)
+        stmt = (
+            select(*_PICTURE_COLUMNS, distance.label("distance"))
+            .order_by(distance, Record.id)
+            .limit(limit)
+        )
         if after is not None:
             stmt = stmt.where(
                 tuple_(distance, Record.id)
                 > tuple_(literal(after.distance), literal(after.picture_id))
             )
         with storage_errors():
-            rows = (await self._session.execute(stmt)).all()
-        return [(_to_entity(record), float(d)) for record, d in rows]
+            rows = (await self._session.execute(stmt)).mappings().all()
+        return [(_to_entity(row), float(row["distance"])) for row in rows]
 
     async def list(self, limit: int, before: date | None) -> list[AstronomyPicture]:
-        stmt = select(Record).order_by(Record.published_on.desc()).limit(limit)
+        stmt = select(*_PICTURE_COLUMNS).order_by(Record.published_on.desc()).limit(limit)
         if before is not None:
             stmt = stmt.where(Record.published_on < before)
         with storage_errors():
-            records = (await self._session.scalars(stmt)).all()
-        return [_to_entity(r) for r in records]
+            rows = (await self._session.execute(stmt)).mappings().all()
+        return [_to_entity(row) for row in rows]
 
     async def get(self, picture_id: UUID) -> AstronomyPicture | None:
+        stmt = select(*_PICTURE_COLUMNS).where(Record.id == picture_id)
         with storage_errors():
-            record = await self._session.get(Record, picture_id)
-        return None if record is None else _to_entity(record)
+            row = (await self._session.execute(stmt)).mappings().one_or_none()
+        return None if row is None else _to_entity(row)
 
     async def count(self) -> int:
         with storage_errors():
@@ -101,11 +106,11 @@ class SqlAlchemyEmbeddingMetadataRepository:
         self._session = session
 
     async def get(self) -> EmbeddingMetadata | None:
+        meta = EmbeddingMetadataRecord
+        stmt = select(meta.model_name, meta.dimension, meta.text_version)
         with storage_errors():
-            record = await self._session.scalar(select(EmbeddingMetadataRecord))
-        if record is None:
-            return None
-        return EmbeddingMetadata(record.model_name, record.dimension, record.text_version)
+            row = (await self._session.execute(stmt)).one_or_none()
+        return None if row is None else EmbeddingMetadata(*row)
 
     async def save(self, metadata: EmbeddingMetadata) -> None:
         values = {
@@ -132,13 +137,14 @@ _PICTURE_COLUMNS = (
 )
 
 
-def _to_entity(record: AstronomyPictureRecord) -> AstronomyPicture:
+def _to_entity(row: RowMapping) -> AstronomyPicture:
+    """From a row that selects ``_PICTURE_COLUMNS``."""
     return AstronomyPicture(
-        id=record.id,
-        published_on=record.published_on,
-        title=record.title,
-        explanation=record.explanation,
-        image_url=record.image_url,
+        id=row["id"],
+        published_on=row["published_on"],
+        title=row["title"],
+        explanation=row["explanation"],
+        image_url=row["image_url"],
     )
 
 

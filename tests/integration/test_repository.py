@@ -152,3 +152,22 @@ async def test_embedding_metadata_is_saved_once_and_replaced(uow: SqlAlchemyUnit
         await uow.commit()
     async with uow:
         assert await uow.embedding_metadata.get() == EmbeddingMetadata("model-b", 384, 2)
+
+
+async def test_reads_after_an_upsert_in_the_same_unit_of_work_see_the_update(
+    uow: SqlAlchemyUnitOfWork,
+) -> None:
+    async with uow:
+        await uow.pictures.upsert([picture(1, "old")])
+        await uow.commit()
+    async with uow:
+        (before,) = await uow.pictures.list(limit=1, before=None)
+        (updated,) = await uow.pictures.upsert([picture(1, "new")])
+        got = await uow.pictures.get(before.id)
+        listed = await uow.pictures.list(limit=1, before=None)
+        ((found, _),) = await uow.pictures.search(_embed("new explanation"), limit=1, after=None)
+    assert updated.title == "new"
+    assert got is not None and got.title == "new"
+    assert [p.title for p in listed] == ["new"]
+    assert found.title == "new"
+
