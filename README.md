@@ -113,8 +113,8 @@ Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker, make. `mak
 every target.
 
 ```bash
-uv sync --group dev                  # dev dependencies
-make dev                             # app with ./apod_search mounted and uvicorn --reload (+ db)
+uv sync --directory backend --group dev   # dev dependencies (the Python project is backend/)
+make dev                             # app with ./backend/apod_search mounted and uvicorn --reload (+ db)
 make logs                            # follow the app logs
 make test                            # contract suite (starts the db; creates apod_test on first run)
 make test-all                        # also the slow test: downloads the real model (~70 MB), checks 384-d
@@ -148,7 +148,7 @@ npm run build                        # generate types, type-check, build to dist
 (gitignored) on first use; edit the copy for personal settings. Host-side Alembic commands
 connect through `HOST_DATABASE_URL` (default `postgresql://apod:apod@localhost:5432/apod`),
 because `DATABASE_URL` in `.env` names the compose host `db`. Migration file names and
-`Create Date` are rendered in UTC (`timezone = UTC` in `apod_search/alembic.ini`).
+`Create Date` are rendered in UTC (`timezone = UTC` in `backend/apod_search/alembic.ini`).
 
 Tests talk to a real PostgreSQL (`TEST_DATABASE_URL`, default
 `postgresql://apod:apod@localhost:5432/apod_test`) but never load the embedding model: the
@@ -158,27 +158,28 @@ Docker image.
 
 ```
 .
-├── apod_search/
-│   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
-│   ├── config.py          pydantic-settings: DB URLs, EMBEDDING_*, NASA_APOD_URL
-│   ├── domain/            entities and business rules: plain dataclasses, standard library only
-│   ├── service_layer/     services.py (get/list/search/upsert/import use cases), ports.py
-│   │                      (PictureRepository, UnitOfWork, Embedder, PictureSource as Protocols), errors.py
-│   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
-│   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed),
-│   │                      apod_client.py (NASA APOD: paged range query, HTML → text, retries)
-│   ├── entrypoints/       app.py (FastAPI app, lifespan: model warm-up + dimension check),
-│   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
-│   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health),
-│   │                      cli.py (ingest command)
-│   └── migrations/        Alembic (baseline creates the extension and table)
+├── backend/               the API's Python project (uv): pyproject.toml, uv.lock
+│   ├── apod_search/
+│   │   ├── main.py            re-exports the app (uvicorn target apod_search.main:app)
+│   │   ├── config.py          pydantic-settings: DB URLs, EMBEDDING_*, NASA_APOD_URL
+│   │   ├── domain/            entities and business rules: plain dataclasses, standard library only
+│   │   ├── service_layer/     services.py (get/list/search/upsert/import use cases), ports.py
+│   │   │                      (PictureRepository, UnitOfWork, Embedder, PictureSource as Protocols), errors.py
+│   │   ├── adapters/          orm.py (AstronomyPictureRecord), repository.py (upsert, cosine search),
+│   │   │                      unit_of_work.py, database.py (engine), embeddings.py (fastembed),
+│   │   │                      apod_client.py (NASA APOD: paged range query, HTML → text, retries)
+│   │   ├── entrypoints/       app.py (FastAPI app, lifespan: model warm-up + dimension check),
+│   │   │                      dependencies.py (composition root, API key), errors.py (Problem Details),
+│   │   │                      schemas.py (Pydantic v2), routers/ (search, pictures, health),
+│   │   │                      cli.py (ingest command)
+│   │   └── migrations/        Alembic (baseline creates the extension and table)
+│   ├── tests/             unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
+│   ├── Dockerfile         python:3.12-slim + uv, non-root
+│   └── entrypoint.sh      uvicorn (migrations are not run here)
 ├── frontend/              React + TypeScript (Vite); openapi.json → generated types; Dockerfile + nginx.conf
-├── tests/                 unit/ (no database); integration/ = adapters on real Postgres; e2e/ = HTTP contract suite (httpx ASGI client, real Postgres, fake embedder)
 ├── docker-compose.yml     db (pgvector), migrate (one-off `alembic upgrade head`), app,
 │                          web (frontend), ingest (one-off, `tools` profile)
 ├── docker-compose.override.yml.example   dev: source bind mount + uvicorn --reload
-├── Dockerfile             python:3.12-slim + uv, non-root
-├── entrypoint.sh          uvicorn (migrations are not run here)
 ├── Makefile               developer shortcuts (`make` lists them)
 └── .env.example           every variable, with defaults that work
 ```
