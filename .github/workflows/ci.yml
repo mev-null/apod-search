@@ -25,6 +25,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
       TEST_DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - uses: actions/checkout@v4
 
@@ -51,6 +54,7 @@ jobs:
 
       # The frontend's types are generated from this file, so it must match the API.
       - name: OpenAPI document is current (frontend/openapi.json)
+        working-directory: .
         run: make openapi && git diff --exit-code frontend/openapi.json
 
       - name: Migrate (alembic upgrade head)
@@ -89,7 +93,7 @@ jobs:
       # so the model is downloaded again only when the dependencies or EMBEDDING_MODEL change.
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: backend
           push: false
           tags: apod-vector-search
           cache-from: type=gha

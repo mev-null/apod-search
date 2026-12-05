@@ -14,23 +14,23 @@ services:
       timeout: 5s
       retries: 5
 
-  # One-off: applies the migrations and exits; the app starts only after it succeeds.
+  # One-off: applies the migrations and exits; the api starts only after it succeeds.
   migrate:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    image: vector-search-app
+    image: vector-search-api
     env_file: .env
     entrypoint: ["alembic", "-c", "apod_search/alembic.ini", "upgrade", "head"]
     depends_on:
       db:
         condition: service_healthy
 
-  app:
+  api:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
-    image: vector-search-app
+    image: vector-search-api
     restart: unless-stopped
     env_file: .env
     ports:
@@ -41,7 +41,7 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # React frontend built into static files, served by nginx; /v1/ is proxied to the app.
+  # React frontend built into static files, served by nginx; /v1/ is proxied to the api.
   web:
     build:
       context: ./frontend
@@ -50,12 +50,12 @@ services:
     ports:
       - "8080:80"
     depends_on:
-      app:
+      api:
         condition: service_healthy
 
   # One-off: `docker compose run --rm ingest --days 30`; the profile keeps it out of `up`.
   ingest:
-    image: vector-search-app
+    image: vector-search-api
     profiles: ["tools"]
     env_file: .env
     entrypoint: ["python", "-m", "apod_search.entrypoints.cli"]
