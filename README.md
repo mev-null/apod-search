@@ -55,7 +55,7 @@ flowchart LR
    paths, so read and write can never drift), prefixed with BGE's query instruction, then `ORDER BY embedding <=> :q` — exact cosine
    distance over every row. `score = 1 − distance`.
 3. **Schema** — SQLAlchemy 2.0 declarative models, Alembic migrations, `CREATE EXTENSION vector` in the baseline.
-   Migrations run automatically when the container starts.
+   A one-off `migrate` service applies the migrations before the API starts.
 
 ## Quick start
 
@@ -184,33 +184,15 @@ Docker image.
 └── .env.example           every variable, with defaults that work
 ```
 
-## Design notes
+### Changing the embedding model
 
-- **Why fastembed** — the original build used `sentence-transformers` (PyTorch, >1 GB image);
-  fastembed runs `BAAI/bge-small-en-v1.5` on ONNX Runtime in ~70 MB with no API key,
-  which keeps "anyone can `docker compose up`" true.
-- **Embedding metadata** — vectors of different models are not comparable even at the same
-  dimension, and searching them gives wrong results without any error. The `embedding_metadata`
-  row records the model, dimension and searchable-text version the stored vectors were made with.
-  The API refuses to start, and the ingest to store, when they differ from the configured model
-  or when the vector column has another dimension. After changing `EMBEDDING_MODEL` (same
-  dimension), run `make reembed`: it embeds every stored picture again in one transaction, from
-  the stored text, without calling NASA. Another dimension needs a migration first.
-- **Exact search, no vector index** — embeddings are L2-normalised on write and the query orders by
-  `<=>` (`cosine_distance`) over every row. APOD adds one picture a day (about 11,000 in all), and
-  an exact scan of 11,000 rows takes about 12 ms. An HNSW index returns at most `hnsw.ef_search`
-  (40 by default) rows per query, which would cut pages of up to 100 results short.
-- **Embedding concurrency** — the model already spreads one call over the CPU cores, so calls
-  running side by side only compete for them. At most `EMBEDDING_CONCURRENCY` (default 2) calls run
-  the model at once per process; the rest wait. Measured locally with 64 concurrent searches
-  (4 vCPU): 58 req/s and p95 1.3 s without a limit, 83 req/s and p95 0.9 s with 2. The best value
-  depends on the CPU, so measure again where it runs.
-- **Upsert on `published_on`** — ingest is idempotent and atomic (one transaction per batch), so a
-  half-failed load never leaves partial rows.
-- **Migrations as a separate step** — a one-off `migrate` container runs `alembic upgrade head`
-  and the app starts only after it succeeds, so several app replicas never migrate concurrently
-  (on ECS: a one-off task before the deployment). CI runs `alembic check` so the models and the
-  migrations cannot drift.
+Vectors of different models are not comparable even at the same dimension, and searching them
+gives wrong results without any error. The `embedding_metadata` row records the model, dimension
+and searchable-text version the stored vectors were made with. The API refuses to start, and the
+ingest to store, when they differ from the configured model or when the vector column has another
+dimension. After changing `EMBEDDING_MODEL` (same dimension), run `make reembed`: it embeds every
+stored picture again in one transaction, from the stored text, without calling NASA. Another
+dimension needs a migration first.
 
 ## License
 

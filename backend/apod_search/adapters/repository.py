@@ -55,7 +55,9 @@ class SqlAlchemyPictureRepository:
     async def search(
         self, embedding: Sequence[float], limit: int, after: SearchPosition | None
     ) -> list[tuple[AstronomyPicture, float]]:
-        # Exact: every row is compared, so every page is complete.
+        # Exact: every row is compared, so every page is complete. An HNSW index would return
+        # at most hnsw.ef_search rows (40 by default) per query and cut pages of up to 100
+        # results short.
         distance = Record.embedding.cosine_distance(list(embedding))
         stmt = (
             select(*_PICTURE_COLUMNS, distance.label("distance"))
