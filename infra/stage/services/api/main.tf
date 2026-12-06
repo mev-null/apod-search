@@ -139,3 +139,9 @@ resource "aws_autoscaling_group" "example" {
     propagate_at_launch = true
   }
 }
+
+terraform {
+  backend "s3" {
+    key = "stage/services/api/terraform.tfstate"
+  }
+}
