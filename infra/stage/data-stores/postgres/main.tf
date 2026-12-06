@@ -23,7 +23,7 @@ resource "aws_db_instance" "postgres" {
   skip_final_snapshot = true
   db_name             = "apod"
 
-  username                    = var.db_username
+  username                    = "apod"
   manage_master_user_password = true
 }
 
