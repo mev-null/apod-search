@@ -10,21 +10,12 @@ provider "aws" {
   }
 }
 
-locals {
-  name_prefix = "apod-search-stage"
-}
+module "postgres" {
+  source = "../../../modules/data-stores/postgres"
 
-resource "aws_db_instance" "postgres" {
-  identifier          = "${local.name_prefix}-postgres"
-  engine              = "postgres"
-  engine_version      = "16"
-  allocated_storage   = 20
-  instance_class      = "db.t4g.micro"
+  identifier = "apod-search-stage-postgres"
+
   skip_final_snapshot = true
-  db_name             = "apod"
-
-  username                    = "apod"
-  manage_master_user_password = true
 }
 
 terraform {
