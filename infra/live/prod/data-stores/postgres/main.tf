@@ -11,7 +11,7 @@ provider "aws" {
 }
 
 module "postgres" {
-  source = "../../../modules/data-stores/postgres"
+  source = "../../../../modules/data-stores/postgres"
 
   identifier = "apod-search-prod-postgres"
 

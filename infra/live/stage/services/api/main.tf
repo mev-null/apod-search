@@ -3,7 +3,7 @@ provider "aws" {
 }
 
 module "api" {
-  source = "../../../modules/services/api"
+  source = "../../../../modules/services/api"
 
   cluster_name = "apod-search-stage-api"
 
