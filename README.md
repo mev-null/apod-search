@@ -12,10 +12,10 @@ fetches the pictures from NASA and turns each description into a vector with a l
 model. PostgreSQL with pgvector stores the vectors, and a read-only API ranks them by cosine
 similarity to a query written in plain English. A React single-page app is the search interface.
 
-**Contents:** [Deployment on AWS](#deployment-on-aws) · [Quick start](#quick-start) · [API](#api) ·
-[Architecture](#architecture) · [Development](#development) · [License](#license)
+**Contents:** [System architecture](#system-architecture) · [Quick start](#quick-start) · [API](#api) ·
+[Search pipeline](#search-pipeline) · [Development](#development) · [License](#license)
 
-## Deployment on AWS
+## System architecture
 
 > **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
 > yet.
@@ -108,9 +108,7 @@ curl -s -G localhost:8000/v1/pictures:search \
   | `storage_unavailable`, `embedding_unavailable` | `503`, with `Retry-After` |
   | `internal_error` | `500` |
 
-## Architecture
-
-### Search pipeline
+## Search pipeline
 
 ```mermaid
 flowchart LR
