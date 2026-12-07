@@ -124,6 +124,9 @@ jobs:
           curl -fsS -o /dev/null 'localhost:8080/v1/pictures?limit=1'
           curl -fsS -o /dev/null 'localhost:8080/v1/pictures:search?query=galaxy'
 
+      - name: "Delivery behaviour of nginx (the same checks run against CloudFront)"
+        run: frontend/scripts/check-delivery.sh http://localhost:8080
+
       - name: Compose logs
         if: failure()
         run: docker compose logs
