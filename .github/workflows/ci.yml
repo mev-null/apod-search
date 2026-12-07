@@ -5,26 +5,48 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
-  backend:
-    name: "backend: lint, migrate, test"
+  changes:
+    name: "changes: detect the areas touched"
     runs-on: ubuntu-latest
-    services:
-      db:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: apod
-          POSTGRES_PASSWORD: apod
-          POSTGRES_DB: apod_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U apod -d apod_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
-      TEST_DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      docker: ${{ steps.filter.outputs.docker }}
+      terraform: ${{ steps.filter.outputs.terraform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - "backend/**"
+              - "frontend/openapi.json"
+              - "Makefile"
+              - ".github/workflows/ci.yml"
+            frontend:
+              - "frontend/**"
+              - ".github/workflows/ci.yml"
+            docker:
+              - "backend/**"
+              - "frontend/**"
+              - "docker-compose.yml"
+              - ".env.example"
+              - ".github/workflows/ci.yml"
+            terraform:
+              - "infra/**"
+              - ".github/workflows/ci.yml"
+
+  backend-lint:
+    name: "backend: fmt, lint"
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
@@ -57,17 +79,87 @@ jobs:
         working-directory: .
         run: make openapi && git diff --exit-code frontend/openapi.json
 
-      - name: Migrate (alembic upgrade head)
+  backend-migrations:
+    name: "backend: migrations"
+    needs: backend-lint
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: apod
+          POSTGRES_PASSWORD: apod
+          POSTGRES_DB: apod_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U apod -d apod_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          # The Python of the image (Dockerfile); otherwise uv picks the runner's newest.
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync --group dev
+
+      - name: Apply every migration to an empty database
         run: uv run alembic -c apod_search/alembic.ini upgrade head
 
-      - name: Schema drift (alembic check)
+      - name: Models match the migrations (alembic check)
         run: uv run alembic -c apod_search/alembic.ini check
+
+  backend-test:
+    name: "backend: test"
+    needs: backend-lint
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: apod
+          POSTGRES_PASSWORD: apod
+          POSTGRES_DB: apod_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U apod -d apod_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://apod:apod@localhost:5432/apod_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          # The Python of the image (Dockerfile); otherwise uv picks the runner's newest.
+          python-version: "3.12"
+
+      - name: Install
+        run: uv sync --group dev
 
       - name: Test
         run: uv run pytest -m "not slow" -q
 
   frontend:
     name: "frontend: typecheck, build"
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -80,11 +172,16 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      # Generates the types from openapi.json, type-checks, then builds.
       - run: npm run build
 
   docker:
     name: "docker: build images, smoke-test the compose stack"
+    needs: [changes, backend-lint, backend-migrations, backend-test, frontend]
+    # Without a status function, an upstream job skipped for lack of changes would skip this one.
+    if: >-
+      !cancelled()
+      && needs.changes.outputs.docker == 'true'
+      && !contains(needs.*.result, 'failure')
     # Same architecture as Fargate (Graviton).
     runs-on: ubuntu-24.04-arm
     steps:
@@ -111,7 +208,6 @@ jobs:
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
-      # db, migrate, api and web as `docker compose up` runs them, with the defaults of .env.example.
       - name: Start the compose stack
         run: |
           cp .env.example .env
@@ -131,3 +227,31 @@ jobs:
       - name: Compose logs
         if: failure()
         run: docker compose logs
+
+  terraform:
+    name: "terraform: fmt, validate"
+    needs: changes
+    if: needs.changes.outputs.terraform == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TF_PLUGIN_CACHE_DIR: ${{ github.workspace }}/.terraform-plugin-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive infra
+
+      # Initialised without the backend, so no AWS credentials are needed.
+      - name: Validate every root configuration
+        run: |
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          for dir in $(grep -rl --include='*.tf' 'backend "s3"' infra | xargs -n1 dirname | sort -u); do
+            echo "::group::$dir"
+            terraform -chdir="$dir" init -backend=false -input=false
+            terraform -chdir="$dir" validate
+            echo "::endgroup::"
+          done
