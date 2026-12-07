@@ -5,5 +5,5 @@ variable "bucket_name" {
 
 variable "region" {
   type    = string
-  default = "ap-northeast-1"
+  default = "ap-southeast-2"
 }

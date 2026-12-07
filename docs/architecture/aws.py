@@ -68,7 +68,7 @@ class Node:
 
 GROUPS = [
     Group("AWS Cloud", 200, 30, 1410, 1000, INK),
-    Group("Region: ap-northeast-1 (Tokyo)", 440, 70, 1150, 940, "#00A4A6", dashed=True),
+    Group("Region: ap-southeast-2 (Sydney)", 440, 70, 1150, 940, "#00A4A6", dashed=True),
     Group("Default VPC", 470, 110, 760, 880, "#8C4FFF"),
     # The load balancer and the database share the same private subnets; they are
     # drawn as two boxes so that requests read from top to bottom.
