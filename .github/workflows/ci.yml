@@ -122,7 +122,7 @@ jobs:
 
       - name: "Smoke test: list and search through nginx (web → api)"
         run: |
-          curl -fsS -o /dev/null 'localhost:8080/v1/pictures?limit=1'
+          curl -fsS -o /dev/null 'localhost:8080/v1/pictures?pageSize=1'
           curl -fsS -o /dev/null 'localhost:8080/v1/pictures:search?query=galaxy'
 
       - name: "Delivery behaviour of nginx (the same checks run against CloudFront)"
