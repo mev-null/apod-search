@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (ignored by git) and set the real address.
+notification_emails = ["you@example.com"]
