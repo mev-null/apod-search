@@ -4,22 +4,22 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "apod-search"
-      Environment = "prod"
+      Environment = "stage"
       ManagedBy   = "terraform"
     }
   }
 }
 
 module "postgres" {
-  source = "../../../modules/data-stores/postgres"
+  source = "../../../../modules/data-stores/postgres"
 
-  identifier = "apod-search-prod-postgres"
+  identifier = "apod-search-stage-postgres"
 
-  skip_final_snapshot = false
+  skip_final_snapshot = true
 }
 
 terraform {
   backend "s3" {
-    key = "prod/data-stores/postgres/terraform.tfstate"
+    key = "stage/data-stores/postgres/terraform.tfstate"
   }
 }
