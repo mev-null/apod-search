@@ -11,7 +11,12 @@ from apod_search.config import settings
 from apod_search.service_layer.errors import StorageUnavailableError
 
 # echo is off unless DEBUG: otherwise every embedding vector is written to the log.
-engine = create_async_engine(settings.async_database_url, echo=settings.DEBUG, pool_pre_ping=True)
+engine = create_async_engine(
+    settings.async_database_url,
+    connect_args=settings.async_connect_args,
+    echo=settings.DEBUG,
+    pool_pre_ping=True,
+)
 
 session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
     bind=engine,
