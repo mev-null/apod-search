@@ -1,4 +1,9 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-trixie
+
+# The official image is rebuilt only periodically, so it lags Debian's security updates.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
