@@ -1,5 +1,5 @@
 provider "aws" {
-  region = "ap-southeast-2"
+  region = "ap-northeast-1"
 
   default_tags {
     tags = {

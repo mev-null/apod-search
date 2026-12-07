@@ -142,6 +142,6 @@ data "terraform_remote_state" "db" {
   config = {
     bucket = var.db_remote_state_bucket
     key    = var.db_remote_state_key
-    region = "ap-southeast-2"
+    region = "ap-northeast-1"
   }
 }
