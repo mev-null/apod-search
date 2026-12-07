@@ -1,4 +1,4 @@
-# NASA APOD Semantic Search
+# APOD Search
 
 [![CI](https://github.com/mev-null/apod-search/actions/workflows/ci.yml/badge.svg)](https://github.com/mev-null/apod-search/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue.svg)
@@ -6,9 +6,59 @@
 ![Terraform: AWS](https://img.shields.io/badge/Terraform-AWS-blue.svg)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Search NASA's [Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix.html) archive
-in plain language, such as *"a spiral galaxy seen face-on"*, and get the pictures whose
-descriptions mean that, not only the ones that contain those words.
+**APOD Search** is a semantic search system over NASA's
+[Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix.html) archive. An ingest job
+fetches the pictures from NASA and turns each description into a vector with a local embedding
+model. PostgreSQL with pgvector stores the vectors, and a read-only API ranks them by cosine
+similarity to a query written in plain English. A React single-page app is the search interface.
+
+**Contents:** [Deployment on AWS](#deployment-on-aws) · [Quick start](#quick-start) · [API](#api) ·
+[Architecture](#architecture) · [Development](#development) · [License](#license)
+
+## Deployment on AWS
+
+> **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
+> yet.
+
+![AWS architecture](docs/architecture/aws-architecture.svg)
+
+| Layer | AWS service | Notes |
+|---|---|---|
+| Entry point | CloudFront | The only public endpoint; HTTPS on `*.cloudfront.net` |
+| Frontend | S3 | Private bucket that only CloudFront can read (OAC) |
+| Load balancer | Application Load Balancer | Internal; CloudFront reaches it through a VPC origin |
+| Compute | ECS on Fargate (ARM64) | `api` service, one-off `migrate` task, daily `ingest` task |
+| Database | RDS for PostgreSQL 16 | Private subnets, pgvector, TLS with certificate verification |
+| Supporting | ECR, Secrets Manager, CloudWatch Logs, EventBridge Scheduler | Image, DB password, logs, daily schedule |
+
+The region is `ap-northeast-1` (Tokyo). The diagram is drawn by
+[`docs/architecture/aws.py`](docs/architecture/aws.py).
+
+## Quick start
+
+Requirements: Docker with the compose plugin.
+
+```bash
+cp .env.example .env                 # defaults work out of the box
+docker compose up -d --build         # db, migrate, api, web
+docker compose run --rm ingest --days 30
+
+open http://localhost:8080/          # the search page
+open http://localhost:8000/docs      # API docs (Swagger UI)
+```
+
+| Task | Command |
+|---|---|
+| Start everything | `make up` |
+| Ingest the last N days | `make load DAYS=7` |
+| Ingest a date range | `docker compose run --rm ingest --start 2015-01-01 --end 2015-12-31` |
+
+Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)
+(`science.nasa.gov/wp-json/wp/v2/apod-basic`). That API needs no key.
+
+## API
+
+The search page is built on a public, read-only HTTP API, which other clients can use too.
 
 ```bash
 curl -s -G localhost:8000/v1/pictures:search \
@@ -30,33 +80,6 @@ curl -s -G localhost:8000/v1/pictures:search \
   "nextPageToken": "eyJxdWVyeSI6Ii4uLiIsIm9mZnNldCI6M30"
 }
 ```
-
-**Contents:** [Quick start](#quick-start) · [API](#api) · [Architecture](#architecture) ·
-[Deployment on AWS](#deployment-on-aws) · [Development](#development) · [License](#license)
-
-## Quick start
-
-Requirements: Docker with the compose plugin.
-
-```bash
-cp .env.example .env                 # defaults work out of the box
-docker compose up -d --build         # db, migrate, api, web
-docker compose run --rm ingest --days 30
-
-open http://localhost:8080/          # search page
-open http://localhost:8000/docs      # API docs (Swagger UI)
-```
-
-| Task | Command |
-|---|---|
-| Start everything | `make up` |
-| Ingest the last N days | `make load DAYS=7` |
-| Ingest a date range | `docker compose run --rm ingest --start 2015-01-01 --end 2015-12-31` |
-
-Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)
-(`science.nasa.gov/wp-json/wp/v2/apod-basic`). That API needs no key.
-
-## API
 
 | Method | Path | Query | Returns |
 |---|---|---|---|
@@ -87,17 +110,6 @@ Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod
 
 ## Architecture
 
-### Components
-
-| Component | Technology | Role |
-|---|---|---|
-| `api` | FastAPI, SQLAlchemy 2.0 | Read-only HTTP API: get, list and search pictures |
-| `ingest` | Python CLI, same image as `api` | Fetches pictures from NASA, embeds them, upserts them |
-| `migrate` | Alembic, same image as `api` | Applies the migrations once, before `api` starts |
-| `db` | PostgreSQL 16 + pgvector | Stores pictures and their 384-d vectors; exact cosine search |
-| `web` | React + TypeScript (Vite) | Search page; static files that call `/v1/` on their own origin |
-| Embedding model | fastembed, `bge-small-en-v1.5` (ONNX) | Runs on CPU, baked into the image, no API key |
-
 ### Search pipeline
 
 ```mermaid
@@ -114,25 +126,6 @@ flowchart LR
   publication date, so re-running it never creates duplicates.
 - **Search** embeds the query with the same model instance, so stored and query vectors always
   match. It then ranks every row by exact cosine distance.
-
-## Deployment on AWS
-
-> **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
-> yet.
-
-![AWS architecture](docs/architecture/aws-architecture.svg)
-
-| Layer | AWS service | Notes |
-|---|---|---|
-| Entry point | CloudFront | The only public endpoint; HTTPS on `*.cloudfront.net` |
-| Frontend | S3 | Private bucket that only CloudFront can read (OAC) |
-| Load balancer | Application Load Balancer | Internal; CloudFront reaches it through a VPC origin |
-| Compute | ECS on Fargate (ARM64) | `api` service, one-off `migrate` task, daily `ingest` task |
-| Database | RDS for PostgreSQL 16 | Private subnets, pgvector, TLS with certificate verification |
-| Supporting | ECR, Secrets Manager, CloudWatch Logs, EventBridge Scheduler | Image, DB password, logs, daily schedule |
-
-The region is `ap-northeast-1` (Tokyo). The diagram is drawn by
-[`docs/architecture/aws.py`](docs/architecture/aws.py).
 
 ## Development
 
