@@ -31,57 +31,8 @@ curl -s -G localhost:8000/v1/pictures:search \
 }
 ```
 
-**Contents:** [Architecture](#architecture) · [Quick start](#quick-start) · [API](#api) ·
-[Development](#development) · [License](#license)
-
-## Architecture
-
-### Components
-
-| Component | Technology | Role |
-|---|---|---|
-| `api` | FastAPI, SQLAlchemy 2.0 | Read-only HTTP API: get, list and search pictures |
-| `ingest` | Python CLI, same image as `api` | Fetches pictures from NASA, embeds them, upserts them |
-| `migrate` | Alembic, same image as `api` | Applies the migrations once, before `api` starts |
-| `db` | PostgreSQL 16 + pgvector | Stores pictures and their 384-d vectors; exact cosine search |
-| `web` | React + TypeScript (Vite) | Search page; static files that call `/v1/` on their own origin |
-| Embedding model | fastembed, `bge-small-en-v1.5` (ONNX) | Runs on CPU, baked into the image, no API key |
-
-### Search pipeline
-
-```mermaid
-flowchart LR
-    NASA["NASA APOD API"] -->|images only| ING["ingest"]
-    ING -->|title + explanation| EMB["fastembed<br/>384-d, L2-normalised"]
-    Q["GET /v1/pictures:search"] -->|query| EMB
-    EMB -->|"upsert on published_on"| PG[("PostgreSQL + pgvector")]
-    EMB -->|"ORDER BY embedding <=> q"| PG
-    PG --> RES["results with score = 1 − distance"]
-```
-
-- **Ingest** keeps image entries, turns the HTML explanation into plain text, and upserts on the
-  publication date, so re-running it never creates duplicates.
-- **Search** embeds the query with the same model instance, so stored and query vectors always
-  match. It then ranks every row by exact cosine distance.
-
-### On AWS
-
-> **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
-> yet.
-
-![AWS architecture](docs/architecture/aws-architecture.svg)
-
-| Layer | AWS service | Notes |
-|---|---|---|
-| Entry point | CloudFront | The only public endpoint; HTTPS on `*.cloudfront.net` |
-| Frontend | S3 | Private bucket that only CloudFront can read (OAC) |
-| Load balancer | Application Load Balancer | Internal; CloudFront reaches it through a VPC origin |
-| Compute | ECS on Fargate (ARM64) | `api` service, one-off `migrate` task, daily `ingest` task |
-| Database | RDS for PostgreSQL 16 | Private subnets, pgvector, TLS with certificate verification |
-| Supporting | ECR, Secrets Manager, CloudWatch Logs, EventBridge Scheduler | Image, DB password, logs, daily schedule |
-
-The region is `ap-northeast-1` (Tokyo). The diagram is drawn by
-[`docs/architecture/aws.py`](docs/architecture/aws.py).
+**Contents:** [Quick start](#quick-start) · [API](#api) · [Architecture](#architecture) ·
+[Deployment on AWS](#deployment-on-aws) · [Development](#development) · [License](#license)
 
 ## Quick start
 
@@ -133,6 +84,55 @@ Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod
   | `bad_request` | any other `4xx` |
   | `storage_unavailable`, `embedding_unavailable` | `503`, with `Retry-After` |
   | `internal_error` | `500` |
+
+## Architecture
+
+### Components
+
+| Component | Technology | Role |
+|---|---|---|
+| `api` | FastAPI, SQLAlchemy 2.0 | Read-only HTTP API: get, list and search pictures |
+| `ingest` | Python CLI, same image as `api` | Fetches pictures from NASA, embeds them, upserts them |
+| `migrate` | Alembic, same image as `api` | Applies the migrations once, before `api` starts |
+| `db` | PostgreSQL 16 + pgvector | Stores pictures and their 384-d vectors; exact cosine search |
+| `web` | React + TypeScript (Vite) | Search page; static files that call `/v1/` on their own origin |
+| Embedding model | fastembed, `bge-small-en-v1.5` (ONNX) | Runs on CPU, baked into the image, no API key |
+
+### Search pipeline
+
+```mermaid
+flowchart LR
+    NASA["NASA APOD API"] -->|images only| ING["ingest"]
+    ING -->|title + explanation| EMB["fastembed<br/>384-d, L2-normalised"]
+    Q["GET /v1/pictures:search"] -->|query| EMB
+    EMB -->|"upsert on published_on"| PG[("PostgreSQL + pgvector")]
+    EMB -->|"ORDER BY embedding <=> q"| PG
+    PG --> RES["results with score = 1 − distance"]
+```
+
+- **Ingest** keeps image entries, turns the HTML explanation into plain text, and upserts on the
+  publication date, so re-running it never creates duplicates.
+- **Search** embeds the query with the same model instance, so stored and query vectors always
+  match. It then ranks every row by exact cosine distance.
+
+## Deployment on AWS
+
+> **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
+> yet.
+
+![AWS architecture](docs/architecture/aws-architecture.svg)
+
+| Layer | AWS service | Notes |
+|---|---|---|
+| Entry point | CloudFront | The only public endpoint; HTTPS on `*.cloudfront.net` |
+| Frontend | S3 | Private bucket that only CloudFront can read (OAC) |
+| Load balancer | Application Load Balancer | Internal; CloudFront reaches it through a VPC origin |
+| Compute | ECS on Fargate (ARM64) | `api` service, one-off `migrate` task, daily `ingest` task |
+| Database | RDS for PostgreSQL 16 | Private subnets, pgvector, TLS with certificate verification |
+| Supporting | ECR, Secrets Manager, CloudWatch Logs, EventBridge Scheduler | Image, DB password, logs, daily schedule |
+
+The region is `ap-northeast-1` (Tokyo). The diagram is drawn by
+[`docs/architecture/aws.py`](docs/architecture/aws.py).
 
 ## Development
 
