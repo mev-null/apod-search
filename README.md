@@ -7,18 +7,9 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **APOD Search** is a semantic search system over NASA's
-[Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix.html) archive. An ingest job
-fetches the pictures from NASA and turns each description into a vector with a local embedding
-model. PostgreSQL with pgvector stores the vectors, and a read-only API ranks them by cosine
-similarity to a query written in plain English. A React single-page app is the search interface.
-
-**Contents:** [System architecture](#system-architecture) · [Quick start](#quick-start) · [API](#api) ·
-[Search pipeline](#search-pipeline) · [Development](#development) · [License](#license)
+[Astronomy Picture of the Day](https://apod.nasa.gov/apod/astropix.html) archive. 
 
 ## System architecture
-
-> **Status:** designed, and being built in stages with Terraform (`infra/`). Nothing is deployed
-> yet.
 
 ![AWS architecture](docs/architecture/aws-architecture.svg)
 
@@ -33,28 +24,6 @@ similarity to a query written in plain English. A React single-page app is the s
 
 The region is `ap-northeast-1` (Tokyo). The diagram is drawn by
 [`docs/architecture/aws.py`](docs/architecture/aws.py).
-
-## Quick start
-
-Requirements: Docker with the compose plugin.
-
-```bash
-cp .env.example .env                 # defaults work out of the box
-docker compose up -d --build         # db, migrate, api, web
-docker compose run --rm ingest --days 30
-
-open http://localhost:8080/          # the search page
-open http://localhost:8000/docs      # API docs (Swagger UI)
-```
-
-| Task | Command |
-|---|---|
-| Start everything | `make up` |
-| Ingest the last N days | `make load DAYS=7` |
-| Ingest a date range | `docker compose run --rm ingest --start 2015-01-01 --end 2015-12-31` |
-
-Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)
-(`science.nasa.gov/wp-json/wp/v2/apod-basic`). That API needs no key.
 
 ## API
 
@@ -124,6 +93,28 @@ flowchart LR
   publication date, so re-running it never creates duplicates.
 - **Search** embeds the query with the same model instance, so stored and query vectors always
   match. It then ranks every row by exact cosine distance.
+
+## Quick start
+
+Requirements: Docker with the compose plugin.
+
+```bash
+cp .env.example .env                 # defaults work out of the box
+docker compose up -d --build         # db, migrate, api, web
+docker compose run --rm ingest --days 30
+
+open http://localhost:8080/          # the search page
+open http://localhost:8000/docs      # API docs (Swagger UI)
+```
+
+| Task | Command |
+|---|---|
+| Start everything | `make up` |
+| Ingest the last N days | `make load DAYS=7` |
+| Ingest a date range | `docker compose run --rm ingest --start 2015-01-01 --end 2015-12-31` |
+
+Ingest reads NASA's [APOD Basic JSON API](https://api.nasa.gov/assets/files/apod/APOD-APIs-and-RSS-info.pdf)
+(`science.nasa.gov/wp-json/wp/v2/apod-basic`). That API needs no key.
 
 ## Development
 
