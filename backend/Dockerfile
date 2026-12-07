@@ -16,6 +16,9 @@ ENV FASTEMBED_CACHE_PATH=/opt/fastembed
 RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; TextEmbedding(model_name=os.environ['EMBEDDING_MODEL'])" \
     && chmod -R a+rX "$FASTEMBED_CACHE_PATH"
 
+# Amazon RDS CA bundle: POSTGRES_SSLROOTCERT points here to verify the database's certificate.
+ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /opt/rds-global-bundle.pem
+
 COPY . .
 
 ENV PATH="/app/.venv/bin:$PATH"
